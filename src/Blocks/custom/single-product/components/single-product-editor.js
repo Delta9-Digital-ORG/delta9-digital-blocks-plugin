@@ -136,7 +136,7 @@ export const SingleProductEditor = ({ attributes }) => {
 
 				<div className='yb-single-product__hero'>
 
-					<div className='yb-single-product__flavors'>
+					<div className='yb-single-product__flavors' data-product-group={remote?.group ?? 'beverages'}>
 						{flavors.map((f) => {
 							// Mirrors the PHP render: sold out = struck name,
 							// faded, disabled. No status badges on flavor cards;

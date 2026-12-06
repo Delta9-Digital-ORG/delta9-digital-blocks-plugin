@@ -128,6 +128,7 @@ class SingleProductPreviewRoute extends AbstractRoute implements CallableRouteIn
 			'success' => true,
 			'activeId' => $state['active']['id'],
 			'flavors' => $state['flavors'],
+			'group' => $state['group'],
 		]);
 	}
 }

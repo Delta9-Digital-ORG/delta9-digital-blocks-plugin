@@ -175,7 +175,8 @@ $yb_mood_label = static function ( $mood ) {
 
 	<div class="yb-single-product__hero">
 
-		<div class="yb-single-product__flavors">
+		<?php // The product group (top-level category slug) lets the styles tell cans from pouches. ?>
+		<div class="yb-single-product__flavors" data-product-group="<?php echo esc_attr( $state['group'] ?? '' ); ?>">
 			<?php
 			foreach ( $flavors as $flavor ) :
 				// Sold-out flavors stay visible but can't be picked: struck name,
