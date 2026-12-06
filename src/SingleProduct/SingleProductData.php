@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Delta9DigitalBlocksPlugin\SingleProduct;
 
 use Delta9DigitalBlocksPlugin\ProductBadges\ProductBadges;
+use Delta9DigitalBlocksPlugin\ProductMood\ProductMood;
 use WC_Product;
 
 /**
@@ -127,47 +128,6 @@ final class SingleProductData
 		}
 
 		return null;
-	}
-
-	/**
-	 * Resolve the top-level Mood term name for a product.
-	 *
-	 * Walks the product's product_cat assignments and returns the name of
-	 * the first term that is a direct child of the `mood` wrapper term
-	 * (Anytime / Daytime / Nighttime). Walks up the parent chain so deeper
-	 * sub-terms still resolve to their top-level mood.
-	 *
-	 * @param int $productId Product post ID.
-	 *
-	 * @return string Mood label, or empty string if none.
-	 */
-	private static function resolveMood(int $productId): string
-	{
-		$wrapper = \get_term_by('slug', 'mood', 'product_cat');
-		if (!$wrapper || \is_wp_error($wrapper)) {
-			return '';
-		}
-		$wrapperId = (int) $wrapper->term_id;
-
-		$termIds = \wp_get_post_terms($productId, 'product_cat', ['fields' => 'ids']);
-		if (\is_wp_error($termIds) || empty($termIds)) {
-			return '';
-		}
-
-		foreach ($termIds as $termId) {
-			$current = \get_term((int) $termId, 'product_cat');
-			while ($current && !\is_wp_error($current)) {
-				if ((int) $current->parent === $wrapperId) {
-					return (string) $current->name;
-				}
-				if (0 === (int) $current->parent) {
-					break;
-				}
-				$current = \get_term((int) $current->parent, 'product_cat');
-			}
-		}
-
-		return '';
 	}
 
 	/**
@@ -356,7 +316,7 @@ final class SingleProductData
 			'starsAvg' => (float) $p->get_average_rating(),
 			'reviewCount' => (int) $p->get_review_count(),
 			'packOptions' => $packOptions,
-			'mood' => self::resolveMood($id),
+			'mood' => ProductMood::getName($id),
 			'gallery' => $gallery,
 		];
 	}
