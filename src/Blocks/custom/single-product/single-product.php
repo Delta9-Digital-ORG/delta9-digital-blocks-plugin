@@ -239,15 +239,15 @@ $yb_mood_label = static function ( $mood ) {
 
 				<button
 					type="button"
-					data-wp-context='<?php echo esc_attr( wp_json_encode( [ 'tab' => 'cannafacts' ] ) ); ?>'
+					data-wp-context='<?php echo esc_attr( wp_json_encode( [ 'tab' => 'benefits' ] ) ); ?>'
 					data-wp-on--click="actions.selectTab"
-				><?php esc_html_e( 'Nutritional facts', 'delta9-digital-blocks-plugin' ); ?></button>
+				><?php esc_html_e( 'The Experience', 'delta9-digital-blocks-plugin' ); ?></button>
 
 				<button
 					type="button"
-					data-wp-context='<?php echo esc_attr( wp_json_encode( [ 'tab' => 'benefits' ] ) ); ?>'
+					data-wp-context='<?php echo esc_attr( wp_json_encode( [ 'tab' => 'cannafacts' ] ) ); ?>'
 					data-wp-on--click="actions.selectTab"
-				><?php esc_html_e( 'Benefits', 'delta9-digital-blocks-plugin' ); ?></button>
+				><?php esc_html_e( 'Nutritional facts', 'delta9-digital-blocks-plugin' ); ?></button>
 			</div>
 
 			<div class="yb-single-product__panelCard">

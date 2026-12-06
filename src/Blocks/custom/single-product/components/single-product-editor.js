@@ -43,8 +43,8 @@ const moodInk = (f) => {
 
 const TABS = [
 	{ key: 'description', label: __('Description', 'delta9-digital-blocks-plugin') },
+	{ key: 'benefits', label: __('The Experience', 'delta9-digital-blocks-plugin') },
 	{ key: 'cannafacts', label: __('Nutritional facts', 'delta9-digital-blocks-plugin') },
-	{ key: 'benefits', label: __('Benefits', 'delta9-digital-blocks-plugin') },
 ];
 
 export const SingleProductEditor = ({ attributes }) => {
