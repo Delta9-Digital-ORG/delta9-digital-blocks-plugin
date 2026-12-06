@@ -127,6 +127,11 @@
 			justify-content: center;
 			border-radius: 16px 16px 0 0;
 			position: relative;
+			// Clip the can at the swatch's bottom edge only: the lowered image
+			// would otherwise poke out below the card. The mood band and white
+			// label cover everything under the swatch, and the negative top and
+			// side insets keep the can's top popping above the card.
+			clip-path: inset(-200px -200px 0 -200px);
 
 			img {
 				// Capped at the swatch width so narrow phone cards don't show the
