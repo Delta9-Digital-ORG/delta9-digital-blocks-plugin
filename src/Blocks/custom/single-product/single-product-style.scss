@@ -141,16 +141,16 @@
 				width: min(96px, 100%);
 				height: 84px;
 				object-fit: contain;
-				// Sit the image lower: 17px for gummy pouches, 25px for drink
+				// Sit the image lower: 18px for gummy pouches, 26px for drink
 				// cans, whose taller artwork puts the printed pill higher. The
 				// group is the top-level category slug, which differs between
 				// environments (`beverages` locally, `thc-drinks` on prod), so
 				// match loosely.
 				position: relative;
-				top: 17px;
+				top: 18px;
 
 				.yb-single-product__flavors:is([data-product-group*="drink"], [data-product-group*="beverage"]) & {
-					top: 25px;
+					top: 26px;
 				}
 			}
 		}
