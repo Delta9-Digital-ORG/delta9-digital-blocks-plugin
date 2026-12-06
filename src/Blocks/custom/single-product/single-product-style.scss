@@ -166,6 +166,39 @@
 			overflow-wrap: normal;
 			hyphens: manual;
 		}
+
+		// Mood band (Day/Night/Any Time): a full-width strip in the card
+		// background that continues the swatch below the can, between it and
+		// the white label. Positioned (like the label) so it paints over the
+		// can; pulled up 10px so it hides the script flavor name at the foot of
+		// the can and sits right under the pill printed on it. Text is white
+		// unless the card background is pale, in which case the markup sets
+		// --mood-ink to the name color.
+		&__mood {
+			position: relative;
+			z-index: 1;
+			display: block;
+			margin-top: -10px;
+			padding: 4px 4px 3px;
+			background: var(--flavor-bg, #ccc);
+			color: var(--mood-ink, #fff);
+			text-align: center;
+			font-family: var(--wp--preset--font-family--ddc-hardware, "DDC Hardware", sans-serif);
+			// DDC Hardware has one weight; don't inherit a heavier one and get
+			// a faux-bold.
+			font-weight: normal;
+			font-size: 14px;
+			line-height: 1;
+			text-transform: uppercase;
+			letter-spacing: 0.04em;
+			white-space: nowrap;
+
+			// Below ~480px the theme shrinks the cards from 125px toward 90px,
+			// and "NIGHT TIME" at 14px would run edge to edge.
+			@media (max-width: 480px) {
+				font-size: 12px;
+			}
+		}
 	}
 
 	// Hero image — sits in hero column 2, self-centered.

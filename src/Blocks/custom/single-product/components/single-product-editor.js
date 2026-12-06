@@ -18,6 +18,29 @@ import { fixtureFlavors } from './single-product-fixtures';
 // Flavor cards, tabs, pack picker, and the qty stepper are wired to local
 // React state so authors can preview the per-flavor color theming.
 
+// Same test as $yb_is_pale in single-product.php: Rec. 709 luma above ~70%
+// is too pale to pair with white.
+const isPale = (color) => {
+	let hex = String(color || '').replace('#', '');
+	if (hex.length === 3) {
+		hex = hex.split('').map((c) => c + c).join('');
+	}
+	if (!/^[0-9a-f]{6}$/i.test(hex)) {
+		return false;
+	}
+	const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
+	return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 > 0.7;
+};
+
+// Mood band text: white, or on a pale card background the readable name color.
+const moodInk = (f) => {
+	if (!isPale(f.cardBg || '#ccc')) {
+		return undefined;
+	}
+	const name = f.nameColor || '#117571';
+	return isPale(name) ? f.cardBg : name;
+};
+
 const TABS = [
 	{ key: 'description', label: __('Description', 'delta9-digital-blocks-plugin') },
 	{ key: 'cannafacts', label: __('Nutritional facts', 'delta9-digital-blocks-plugin') },
@@ -116,7 +139,8 @@ export const SingleProductEditor = ({ attributes }) => {
 					<div className='yb-single-product__flavors'>
 						{flavors.map((f) => {
 							// Mirrors the PHP render: sold out = struck name,
-							// faded, disabled. No status badges on flavor cards.
+							// faded, disabled. No status badges on flavor cards;
+							// only the mood band.
 							const soldOut = f.inStock === false;
 							return (
 								<button
@@ -131,6 +155,11 @@ export const SingleProductEditor = ({ attributes }) => {
 									<div className='yb-single-product__flavorCard__image'>
 										<img src={f.cardImage || f.image} alt='' />
 									</div>
+									{f.mood &&
+										<span className='yb-single-product__flavorCard__mood' style={{ '--mood-ink': moodInk(f) }}>
+											{f.mood.replace(/(?<=\S)(time)$/i, ' $1')}
+										</span>
+									}
 									<span className='yb-single-product__flavorCard__label'>{f.cardLabel ?? f.name}</span>
 								</button>
 							);

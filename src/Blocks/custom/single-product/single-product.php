@@ -116,6 +116,31 @@ $initial_style = sprintf(
 	esc_attr( $active['nameColor'] ?: '#117571' )
 );
 
+// Whether a hex color is too pale to pair with white: Rec. 709 luma above ~70%.
+// Null for anything that isn't a #rgb / #rrggbb hex.
+//
+// Closures rather than named functions: this template is included once per
+// block instance, and a named declaration would fatal on the second render.
+$yb_is_pale = static function ( $color ) {
+	$hex = ltrim( (string) $color, '#' );
+
+	if ( 3 === strlen( $hex ) ) {
+		$hex = $hex[0] . $hex[0] . $hex[1] . $hex[1] . $hex[2] . $hex[2];
+	}
+
+	if ( 6 !== strlen( $hex ) || ! ctype_xdigit( $hex ) ) {
+		return null;
+	}
+
+	$luma = (
+		0.2126 * hexdec( substr( $hex, 0, 2 ) )
+		+ 0.7152 * hexdec( substr( $hex, 2, 2 ) )
+		+ 0.0722 * hexdec( substr( $hex, 4, 2 ) )
+	) / 255;
+
+	return $luma > 0.7;
+};
+
 // Picks the color a flavor card's label is printed in.
 //
 // The label sits on white, and some flavors pair a deep card background with a
@@ -123,32 +148,18 @@ $initial_style = sprintf(
 // Those read fine on the can but wash out completely on the white label, so for
 // them the card background — the saturated half of the same brand pair — is
 // used instead. The brand hexes stay untouched in product meta either way.
-//
-// A closure rather than a named function: this template is included once per
-// block instance, and a named declaration would fatal on the second render.
-$yb_label_color = static function ( $name_color, $card_bg ) {
-	$hex = ltrim( (string) $name_color, '#' );
-
-	if ( 3 === strlen( $hex ) ) {
-		$hex = $hex[0] . $hex[0] . $hex[1] . $hex[1] . $hex[2] . $hex[2];
-	}
-
-	if ( 6 !== strlen( $hex ) ) {
-		return $name_color;
-	}
-
-	// Rec. 709 luma. Above ~70% the color stops reading against white.
-	$luma = (
-		0.2126 * hexdec( substr( $hex, 0, 2 ) )
-		+ 0.7152 * hexdec( substr( $hex, 2, 2 ) )
-		+ 0.0722 * hexdec( substr( $hex, 4, 2 ) )
-	) / 255;
-
-	if ( $luma <= 0.7 ) {
+$yb_label_color = static function ( $name_color, $card_bg ) use ( $yb_is_pale ) {
+	if ( true !== $yb_is_pale( $name_color ) ) {
 		return $name_color;
 	}
 
 	return $card_bg ?: $name_color;
+};
+
+// Mood term name as printed on the can: "Daytime" → "Day time" (the band
+// uppercases it). Any other "…time" term gets the same split.
+$yb_mood_label = static function ( $mood ) {
+	return preg_replace( '/(?<=\S)(time)$/i', ' $1', (string) $mood );
 };
 
 ?>
@@ -169,12 +180,18 @@ $yb_label_color = static function ( $name_color, $card_bg ) {
 			foreach ( $flavors as $flavor ) :
 				// Sold-out flavors stay visible but can't be picked: struck name,
 				// faded, disabled, no click directive. Flavor cards carry no
-				// status badges.
+				// status badges; the only band is the mood (Day/Night/Any Time).
 				$yb_sold_out   = empty( $flavor['inStock'] );
 				$yb_card_class = trim(
 					( $flavor['id'] === $active['id'] ? 'is-active ' : '' ) .
 					( $yb_sold_out ? 'is-sold-out' : '' )
 				);
+				$yb_name_color = $yb_label_color( $flavor['nameColor'] ?: '#117571', $flavor['cardBg'] );
+				// The mood band continues the card background under the can. White
+				// text where that background is deep enough; on a pale one (Kiwi
+				// Strawberry's peach, Jasmine Lemon's cream) the flavor-name color,
+				// the same pairing the can artwork prints.
+				$yb_mood_ink = $yb_is_pale( $flavor['cardBg'] ?: '#ccc' ) ? $yb_name_color : '';
 				?>
 				<button
 					type="button"
@@ -186,11 +203,14 @@ $yb_label_color = static function ( $name_color, $card_bg ) {
 					<?php else : ?>
 						data-wp-on--click="actions.selectFlavor"
 					<?php endif; ?>
-					style="--flavor-bg: <?php echo esc_attr( $flavor['cardBg'] ?: '#ccc' ); ?>; --flavor-name: <?php echo esc_attr( $yb_label_color( $flavor['nameColor'] ?: '#117571', $flavor['cardBg'] ) ); ?>;"
+					style="--flavor-bg: <?php echo esc_attr( $flavor['cardBg'] ?: '#ccc' ); ?>; --flavor-name: <?php echo esc_attr( $yb_name_color ); ?>;<?php echo $yb_mood_ink ? ' --mood-ink: ' . esc_attr( $yb_mood_ink ) . ';' : ''; ?>"
 				>
 					<div class="yb-single-product__flavorCard__image">
 						<img src="<?php echo esc_url( $flavor['cardImage'] ); ?>" alt="" />
 					</div>
+					<?php if ( ! empty( $flavor['mood'] ) ) : ?>
+						<span class="yb-single-product__flavorCard__mood"><?php echo esc_html( $yb_mood_label( $flavor['mood'] ) ); ?></span>
+					<?php endif; ?>
 					<span class="yb-single-product__flavorCard__label">
 						<?php echo esc_html( $flavor['cardLabel'] ); ?>
 					</span>
