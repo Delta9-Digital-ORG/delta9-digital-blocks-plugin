@@ -165,6 +165,38 @@
 			word-break: normal;
 			overflow-wrap: normal;
 			hyphens: manual;
+
+			// The mood pill hangs 8px into the label; keep a two-line name
+			// clear of it.
+			&:has(.yb-single-product__flavorCard__mood) {
+				padding-top: 12px;
+			}
+		}
+
+		// Mood pill (Day/Night/Any Time). Centred on the label's top edge so
+		// it straddles the swatch and the white label, just under the matching
+		// pill printed on the can. Filled with the flavor-name color — the
+		// readable half of the brand pair — so white text holds up on every
+		// flavor.
+		&__mood {
+			position: absolute;
+			top: 0;
+			left: 50%;
+			transform: translate(-50%, -50%);
+			padding: 3px 7px 2px;
+			border-radius: 4px;
+			background: var(--flavor-name, #117571);
+			color: #fff;
+			font-family: var(--wp--preset--font-family--ddc-hardware, "DDC Hardware", sans-serif);
+			// DDC Hardware has one weight; don't inherit the label's 600 and
+			// get a faux-bold.
+			font-weight: normal;
+			font-size: 11px;
+			line-height: 1;
+			text-transform: uppercase;
+			letter-spacing: 0.06em;
+			white-space: nowrap;
+			pointer-events: none;
 		}
 	}
 

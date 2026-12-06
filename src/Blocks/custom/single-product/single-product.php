@@ -151,6 +151,12 @@ $yb_label_color = static function ( $name_color, $card_bg ) {
 	return $card_bg ?: $name_color;
 };
 
+// Mood term name as printed on the can: "Daytime" → "Day time" (the pill
+// uppercases it). Any other "…time" term gets the same split.
+$yb_mood_label = static function ( $mood ) {
+	return preg_replace( '/(?<=\S)(time)$/i', ' $1', (string) $mood );
+};
+
 ?>
 <section
 	class="yb-single-product alignfull"
@@ -169,7 +175,7 @@ $yb_label_color = static function ( $name_color, $card_bg ) {
 			foreach ( $flavors as $flavor ) :
 				// Sold-out flavors stay visible but can't be picked: struck name,
 				// faded, disabled, no click directive. Flavor cards carry no
-				// status badges.
+				// status badges; the only pill is the mood (Day/Night/Any Time).
 				$yb_sold_out   = empty( $flavor['inStock'] );
 				$yb_card_class = trim(
 					( $flavor['id'] === $active['id'] ? 'is-active ' : '' ) .
@@ -193,6 +199,10 @@ $yb_label_color = static function ( $name_color, $card_bg ) {
 					</div>
 					<span class="yb-single-product__flavorCard__label">
 						<?php echo esc_html( $flavor['cardLabel'] ); ?>
+						<?php if ( ! empty( $flavor['mood'] ) ) : ?>
+							<?php // After the name in the DOM so screen readers hear the flavor first; CSS lifts the pill onto the can. ?>
+							<span class="yb-single-product__flavorCard__mood"><?php echo esc_html( $yb_mood_label( $flavor['mood'] ) ); ?></span>
+						<?php endif; ?>
 					</span>
 				</button>
 			<?php endforeach; ?>

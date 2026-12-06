@@ -116,7 +116,8 @@ export const SingleProductEditor = ({ attributes }) => {
 					<div className='yb-single-product__flavors'>
 						{flavors.map((f) => {
 							// Mirrors the PHP render: sold out = struck name,
-							// faded, disabled. No status badges on flavor cards.
+							// faded, disabled. No status badges on flavor cards;
+							// only the mood pill.
 							const soldOut = f.inStock === false;
 							return (
 								<button
@@ -131,7 +132,14 @@ export const SingleProductEditor = ({ attributes }) => {
 									<div className='yb-single-product__flavorCard__image'>
 										<img src={f.cardImage || f.image} alt='' />
 									</div>
-									<span className='yb-single-product__flavorCard__label'>{f.cardLabel ?? f.name}</span>
+									<span className='yb-single-product__flavorCard__label'>
+										{f.cardLabel ?? f.name}
+										{f.mood &&
+											<span className='yb-single-product__flavorCard__mood'>
+												{f.mood.replace(/(?<=\S)(time)$/i, ' $1')}
+											</span>
+										}
+									</span>
 								</button>
 							);
 						})}
