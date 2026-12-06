@@ -28,8 +28,9 @@ final class SingleProductData
 	 * @param WC_Product $product Product the page/preview is for.
 	 * @param int[] $explicitIds Optional explicit sibling override from the block attribute.
 	 *
-	 * @return array{active: array<string, mixed>, flavors: array<int, array<string, mixed>>}|null
+	 * @return array{active: array<string, mixed>, flavors: array<int, array<string, mixed>>, group: string}|null
 	 *         Null when the product has no resolvable top-level category.
+	 *         `group` is that category's slug (e.g. `thc-drinks`, `gummies`).
 	 */
 	public static function getState(WC_Product $product, array $explicitIds = [], string $descriptionSource = 'description'): ?array
 	{
@@ -82,6 +83,7 @@ final class SingleProductData
 		return [
 			'active' => $active,
 			'flavors' => $flavors,
+			'group' => (string) $topCat->slug,
 		];
 	}
 
