@@ -165,38 +165,39 @@
 			word-break: normal;
 			overflow-wrap: normal;
 			hyphens: manual;
-
-			// The mood pill hangs 8px into the label; keep a two-line name
-			// clear of it.
-			&:has(.yb-single-product__flavorCard__mood) {
-				padding-top: 12px;
-			}
 		}
 
-		// Mood pill (Day/Night/Any Time). Centred on the label's top edge so
-		// it straddles the swatch and the white label, just under the matching
-		// pill printed on the can. Filled with the flavor-name color — the
-		// readable half of the brand pair — so white text holds up on every
-		// flavor.
+		// Mood band (Day/Night/Any Time): a full-width strip in the card
+		// background that continues the swatch below the can, between it and
+		// the white label. Positioned (like the label) so it paints over the
+		// can; pulled up 10px so it hides the script flavor name at the foot of
+		// the can and sits right under the pill printed on it. Text is white
+		// unless the card background is pale, in which case the markup sets
+		// --mood-ink to the name color.
 		&__mood {
-			position: absolute;
-			top: 0;
-			left: 50%;
-			transform: translate(-50%, -50%);
-			padding: 3px 7px 2px;
-			border-radius: 4px;
-			background: var(--flavor-name, #117571);
-			color: #fff;
+			position: relative;
+			z-index: 1;
+			display: block;
+			margin-top: -10px;
+			padding: 4px 4px 3px;
+			background: var(--flavor-bg, #ccc);
+			color: var(--mood-ink, #fff);
+			text-align: center;
 			font-family: var(--wp--preset--font-family--ddc-hardware, "DDC Hardware", sans-serif);
-			// DDC Hardware has one weight; don't inherit the label's 600 and
-			// get a faux-bold.
+			// DDC Hardware has one weight; don't inherit a heavier one and get
+			// a faux-bold.
 			font-weight: normal;
-			font-size: 11px;
+			font-size: 14px;
 			line-height: 1;
 			text-transform: uppercase;
-			letter-spacing: 0.06em;
+			letter-spacing: 0.04em;
 			white-space: nowrap;
-			pointer-events: none;
+
+			// Below ~480px the theme shrinks the cards from 125px toward 90px,
+			// and "NIGHT TIME" at 14px would run edge to edge.
+			@media (max-width: 480px) {
+				font-size: 12px;
+			}
 		}
 	}
 
