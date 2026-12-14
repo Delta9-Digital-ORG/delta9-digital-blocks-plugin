@@ -42,22 +42,25 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { drawLabel, loadLabelFonts, LABEL_W, LABEL_H } from './label.js';
 
-// Realistic product models (both CC-BY-4.0 / Sketchfab — see CREDITS.md next to
-// this file; attribution must stay visible to users). webpack emits them as
-// asset URLs (see webpack.config.js glb rule) and GLTFLoader fetches the one
-// this page needs lazily with the rest of this chunk.
-import canModelUrl from './soda_can.glb';
-import pouchModelUrl from './cofe_pouch.glb';
+// Our own product models, built in Blender to the real packaging's
+// measurements (see CREDITS.md). webpack emits them as asset URLs (see
+// webpack.config.js glb rule) and GLTFLoader fetches the one this page needs
+// lazily with the rest of this chunk.
+import canModelUrl from './yb_can.glb';
+import pouchModelUrl from './yb_pouch.glb';
 
 // Per-model knobs, found via the mockup harness (.context/glb-mockup):
 //  - labelMat: the material whose map we swap per flavor
+//  - backMat: a second face that takes the product's back art (pouch only)
+//  - bodyMat: the unprinted film (tear strip, seals, gusset), tinted to the
+//    bag colour per flavor (pouch only)
 //  - matte: make every mesh of the model a flat, glare-free print (no
 //    metalness, full roughness, no gloss maps or specular layer)
-//  - flipY: texture orientation the model's label UVs expect
-//  - backMat: a second face that takes the product's back art (pouch only)
+//  - flipY: texture orientation the model's label UVs expect (Blender's glTF
+//    export flips V, so false for both)
 //  - rect: the UV island the face samples, [u0, v0, u1, v1] with v top-down,
 //    when it isn't the full 0–1 texture; art is "contained" centred in it
-//  - aspect: canvas w/h that renders that island undistorted on the face
+//  - aspect: canvas w/h that renders the face undistorted (its real w/h)
 //  - panels: where each product tab's content sits on the packaging, as the
 //    texture coordinate u (0–1 round the model, 0.5 = front) to turn to. On
 //    the can the facts block and benefits icons are side panels of the wrap;
@@ -67,26 +70,30 @@ const MODELS = {
 		url: canModelUrl,
 		labelMat: 'Label',
 		backMat: null,
-		flipY: true,
+		bodyMat: null,
+		flipY: false,
 		rect: null,
-		aspect: null,
-		panels: { description: 0.5, cannafacts: 0.82, benefits: 0.31 },
+		// The printed span runs from the bottom chime over the wall to the
+		// neck: 207.3 mm round × 117.5 mm along the profile. The printer's
+		// wrap is 207.3 × 108.3 mm, so it fills the width and the art's own
+		// background colour fills the ~4.6 mm left at the chime and neck.
+		aspect: 1.7646,
+		// u of the facts panel and the gluten-free/vegan icon column on the
+		// 2026 Fulton wraps.
+		panels: { description: 0.5, cannafacts: 0.88, benefits: 0.34 },
 	},
 	pouch: {
 		url: pouchModelUrl,
-		labelMat: 'green_f',
-		backMat: 'green_b',
-		// Printed film, not foil: the model's gloss maps and specular layer
-		// put a pale sheen of the lights and environment over the art.
+		labelMat: 'Front',
+		backMat: 'Back',
+		bodyMat: 'Body',
+		// Printed film, not foil.
 		matte: true,
 		flipY: false,
-		// The faces' UV island is u 0.199–0.806, v 0.092–0.933 (the whole
-		// printable panel), which renders 0.6 w/h on the model. The pouch art
-		// is drawn 3:5 to match; it's inset to 90% of the panel width and
-		// centred, which leaves it the mock-up's small, even margins: a
-		// sliver under the grip strip and the same above the bottom seal.
-		rect: [0.2295, 0.092, 0.7755, 0.933],
-		aspect: 0.831,
+		rect: null,
+		// Each print face is the die-line's printable panel: the tear line to
+		// the bottom seam, between the 3/16" side seals (3.625 × 6.03").
+		aspect: 0.601,
 		panels: { description: 0.5, cannafacts: 0, benefits: 0.5 },
 	},
 };
@@ -160,7 +167,7 @@ export async function createCanScene(container, { flavors, activeId, model }) {
 
 	addLights(scene);
 
-	const { group: can, label, back } = await loadModel(spec);
+	const { group: can, label, back, body } = await loadModel(spec);
 	can.position.y = -CAN.height / 2;
 	scene.add(can);
 
@@ -212,25 +219,27 @@ export async function createCanScene(container, { flavors, activeId, model }) {
 		return tex;
 	}
 
-	// Composite label art onto a cardBg-filled canvas. The art ships with a
-	// transparent background: the body colour shows through, exactly like the
-	// printed product. With `spec.rect` the art is contained, centred, inside
-	// that UV island (the pouch's faces sample only part of the texture) and
-	// `spec.aspect` sizes the canvas so the island renders undistorted.
-	// Without an image it's a plain cardBg plate — the placeholder while art
+	// The printed package colour per flavor: the art's own background once
+	// it has loaded (see artColor), cardBg until then or without art.
+	const packColors = new Map();
+	const packColor = (flavor) => packColors.get(flavor.id) || flavor.cardBg || '#ffffff';
+
+	// Composite label art onto a canvas filled with the package colour, so any
+	// margin the art leaves (the can's chime and neck) is the print's own
+	// background. Transparent art shows the fill through, like a print on
+	// coloured stock. With `spec.rect` the art is contained, centred, inside
+	// that UV island, and `spec.aspect` sizes the canvas so the face renders
+	// undistorted. The long side is LABEL_W: a tall pouch face gets a
+	// 1231 × 2048 canvas, not 2048 × 3408.
+	// Without an image it's a plain colour plate — the placeholder while art
 	// loads, and the permanent back of a pouch that has no back art.
 	function composite(flavor, img) {
 		const canvas = document.createElement('canvas');
-		canvas.width = LABEL_W;
-		if (spec.aspect) {
-			canvas.height = Math.round(LABEL_W / spec.aspect);
-		} else if (img) {
-			canvas.height = Math.round((LABEL_W * img.naturalHeight) / img.naturalWidth);
-		} else {
-			canvas.height = LABEL_H;
-		}
+		const aspect = spec.aspect || (img ? img.naturalWidth / img.naturalHeight : LABEL_W / LABEL_H);
+		canvas.width = aspect >= 1 ? LABEL_W : Math.round(LABEL_W * aspect);
+		canvas.height = aspect >= 1 ? Math.round(LABEL_W / aspect) : LABEL_W;
 		const ctx = canvas.getContext('2d');
-		ctx.fillStyle = flavor.cardBg || '#ffffff';
+		ctx.fillStyle = packColor(flavor);
 		ctx.fillRect(0, 0, canvas.width, canvas.height);
 		if (img) {
 			const [u0, v0, u1, v1] = spec.rect || [0, 0, 1, 1];
@@ -273,6 +282,15 @@ export async function createCanScene(container, { flavors, activeId, model }) {
 			const img = new Image();
 			img.crossOrigin = 'anonymous';
 			img.onload = () => {
+				if (side === 'front') {
+					const color = artColor(img);
+					if (color) {
+						packColors.set(flavor.id, color);
+						if (flavor === current) {
+							tintBody(flavor);
+						}
+					}
+				}
 				const placeholder = textures.get(key);
 				const loaded = prepare(new CanvasTexture(composite(flavor, img)));
 				textures.set(key, loaded);
@@ -296,6 +314,13 @@ export async function createCanScene(container, { flavors, activeId, model }) {
 		return tex;
 	}
 
+	// The pouch's unprinted film (tear strip, seals, gusset) is the bag colour.
+	// No render request here: it also runs during setup, before the loop
+	// exists, and every caller renders afterwards anyway.
+	function tintBody(flavor) {
+		body?.material.color.set(packColor(flavor));
+	}
+
 	// Put a flavor's art on every face the model has.
 	function applyFlavorTextures(flavor) {
 		label.material.map = textureFor(flavor);
@@ -304,6 +329,7 @@ export async function createCanScene(container, { flavors, activeId, model }) {
 			back.material.map = textureFor(flavor, 'back');
 			back.material.needsUpdate = true;
 		}
+		tintBody(flavor);
 	}
 
 	const byId = new Map(flavors.map((f) => [f.id, f]));
@@ -413,6 +439,7 @@ export async function createCanScene(container, { flavors, activeId, model }) {
 					back.material.map = spin.backTexture;
 					back.material.needsUpdate = true;
 				}
+				tintBody(current);
 				spin.swapped = true;
 			}
 			if (p >= 1) {
@@ -579,8 +606,8 @@ function flatten(material) {
 // coordinates: upright along Y, base on y = 0, centred on X/Z and exactly
 // CAN.height tall, so the camera framing, floor and contact shadow built for
 // the old procedural can still line up for either model. Returns the group to
-// spin plus the label mesh whose map swaps per flavor (its UVs match the
-// 2.18:1 art from label.js).
+// spin plus the meshes whose map (label, back) or colour (body) swaps per
+// flavor.
 async function loadModel(spec) {
 	// The models are pruned of the baked label art we overwrite, their other
 	// maps shrunk to 512² WebP, and quantized + meshopt-compressed
@@ -595,6 +622,7 @@ async function loadModel(spec) {
 
 	let label = null;
 	let back = null;
+	let body = null;
 	model.traverse((o) => {
 		if (!o.isMesh) {
 			return;
@@ -603,6 +631,9 @@ async function loadModel(spec) {
 		o.receiveShadow = true;
 		if (spec.matte) {
 			flatten(o.material);
+		}
+		if (spec.bodyMat && o.material?.name === spec.bodyMat) {
+			body = o;
 		}
 		const isLabel = o.material?.name === spec.labelMat;
 		const isBack = spec.backMat && o.material?.name === spec.backMat;
@@ -618,6 +649,8 @@ async function loadModel(spec) {
 			flatten(o.material);
 			o.material.map?.dispose(); // drop the baked placeholder art
 			o.material.map = null;
+			// The map is the whole print; a base colour would tint it.
+			o.material.color.set(0xffffff);
 		}
 	});
 
@@ -625,8 +658,8 @@ async function loadModel(spec) {
 	// cascades to the nested meshes (measuring the standalone scene doesn't).
 	const group = new Group();
 	group.add(model);
-	// GLTFLoader already bakes Sketchfab's Z-up→Y-up root transform, so these
-	// models arrive standing up along Y — no extra rotation needed.
+	// Blender's glTF export is Y-up, so the models arrive standing up along Y —
+	// no extra rotation needed.
 	group.updateMatrixWorld(true);
 
 	// Scale to CAN.height, then sit the base on y = 0 and centre on X/Z.
@@ -641,7 +674,24 @@ async function loadModel(spec) {
 	model.position.y -= fitted.min.y;
 	group.updateMatrixWorld(true);
 
-	return { group, label, back };
+	return { group, label, back, body };
+}
+
+// The package colour printed in a piece of label art: the pixel at its
+// top-left corner, which on every die-line and wrap is plain background.
+// Null when it can't be read (a cross-origin image without CORS headers
+// taints the canvas) or the corner is transparent.
+function artColor(img) {
+	try {
+		const c = document.createElement('canvas');
+		c.width = c.height = 64;
+		const ctx = c.getContext('2d', { willReadFrequently: true });
+		ctx.drawImage(img, 0, 0, 64, 64);
+		const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+		return a > 250 ? `rgb(${r}, ${g}, ${b})` : null;
+	} catch {
+		return null;
+	}
 }
 
 function radialTexture() {
