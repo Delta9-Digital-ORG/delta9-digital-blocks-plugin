@@ -1,18 +1,17 @@
 # 3D model credits
 
-The single-product 3D can geometry is:
+Both single-product models are original to this project. No third-party
+assets, no attribution requirement.
 
-- **"Soda Can"** by **sunich** — https://sketchfab.com/3d-models/soda-can-e73064e272d6432cb6f1101de7f03b79
-  License: **CC-BY-4.0** (https://creativecommons.org/licenses/by/4.0/)
+- `yb_can.glb`: standard 12 oz (211/413) can, 66 × 122.2 mm, lathed in
+  Blender from measurements. Materials: `Label` (the printed wrap, UV 0–1
+  round the body, seam at the back) and `Aluminum`.
+- `yb_pouch.glb`: Green Rush Packaging GRPGNP46.1 quarter-oz Grip 'N Pull
+  bag, 4.00 × 6.625" with a 2" bottom gusset, built in Blender from the
+  printer's die-line. Materials: `Front` and `Back` (the printed faces, from
+  the tear line to the bottom seam between the side seals, UV 0–1), and
+  `Body` (tear strip, seals, gusset).
 
-CC-BY requires visible attribution to end users. A credit line must appear
-somewhere users can see it (e.g. a site credits/legal page or the product page
-source), not only in this file, before shipping to production.
-
-The flavor label wrapped onto the model is generated at runtime (see label.js);
-the model's original baked label texture is discarded on load.
-
-- **"Cofe_pouch"** by **Yevhen Artamonov** — https://sketchfab.com/3d-models/cofe-pouch-74afdbdab7ea47308c19b08d49a19132
-  License: **CC-BY-4.0** (https://creativecommons.org/licenses/by/4.0/)
-  Used as the gummies stand-up pouch; its front material ("green_f") takes the
-  runtime flavor label, same as the can.
+The label art is the printer's flat artwork per product (`_yb_label_image`,
+plus `_yb_label_back_image` for the pouch back), cropped to those faces.
+label.js draws a fallback wrap for a can with no art.
