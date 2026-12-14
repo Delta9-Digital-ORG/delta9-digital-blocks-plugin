@@ -16,6 +16,7 @@ export const SingleProductOptions = ({ attributes, setAttributes }) => {
 		singleProductBadges,
 		singleProductServerSideRender,
 		singleProductDescriptionSource,
+		singleProductCan3d,
 	} = attributes;
 
 	// Legacy migration — old content saved a single badge as a URL/alt pair.
@@ -93,6 +94,13 @@ export const SingleProductOptions = ({ attributes, setAttributes }) => {
 				]}
 				onChange={(value) => setAttributes({ singleProductDescriptionSource: value })}
 				help={__('Choose what the Description tab shows: the product’s Description field or its WooCommerce short description.', 'delta9-digital-blocks-plugin')}
+			/>
+
+			<ToggleControl
+				label={__('3D can', 'delta9-digital-blocks-plugin')}
+				checked={singleProductCan3d}
+				onChange={(value) => setAttributes({ singleProductCan3d: value })}
+				help={__('Drink products show a rotating 3D can that spins to each flavor. Other products keep the photo.', 'delta9-digital-blocks-plugin')}
 			/>
 
 			<ToggleControl
