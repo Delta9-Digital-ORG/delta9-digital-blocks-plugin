@@ -48,7 +48,7 @@ class TopBenefits implements ServiceInterface
 	{
 		\add_meta_box(
 			'product_top_benefits',
-			\__('Product Top Benefits', 'delta9-digital-blocks-plugin'),
+			\__('Card chips', 'delta9-digital-blocks-plugin'),
 			[$this, 'renderMetaBox'],
 			'product',
 			'normal',
@@ -73,7 +73,7 @@ class TopBenefits implements ServiceInterface
 		?>
 		<div id="top-benefits-wrapper">
 			<p class="description">
-				<?php \esc_html_e('Manually curate the "top benefits" for this product, one per row. These override the auto-generated benefits when the Product Ingredients block\'s "Ingredient Text" is set to "Top Product Benefits". Leave empty to fall back to the automatic behaviour.', 'delta9-digital-blocks-plugin'); ?>
+				<?php \esc_html_e('Optional. The chips on this product\'s card, one per row, four at most. Leave empty and the card shows the feelings ticked under Moods.', 'delta9-digital-blocks-plugin'); ?>
 			</p>
 
 			<table class="widefat" id="top-benefits-table" style="margin-top: 10px;">

@@ -3,9 +3,9 @@
 /**
  * Product mood: Day Time / Night Time / Any Time.
  *
- * A product's mood is the `product_cat` term sitting directly under the
- * `mood` wrapper term (Daytime / Nighttime / Anytime), reached by walking up
- * from any of its assigned categories.
+ * A product's mood is its top-level `product_mood` term (Daytime / Nighttime /
+ * Anytime), reached by walking up from any feeling ticked on it. See
+ * ProductFacts::mood().
  *
  * Besides the lookup used by the single-product block, this prefixes the
  * mood to every order line item as it's created at checkout ("Day Time –
@@ -21,6 +21,7 @@ declare(strict_types=1);
 
 namespace Delta9DigitalBlocksPlugin\ProductMood;
 
+use Delta9DigitalBlocksPlugin\ProductData\ProductFacts;
 use Delta9DigitalBlocksPluginVendor\EightshiftLibs\Services\ServiceInterface;
 use WC_Order;
 use WC_Order_Item_Product;
@@ -30,11 +31,6 @@ use WC_Order_Item_Product;
  */
 class ProductMood implements ServiceInterface
 {
-	/**
-	 * Slug of the wrapper term whose children are the moods.
-	 */
-	public const WRAPPER_SLUG = 'mood';
-
 	/**
 	 * Register all the hooks.
 	 *
@@ -50,9 +46,7 @@ class ProductMood implements ServiceInterface
 	/**
 	 * Top-level mood term name for a product ("Daytime"), or '' if none.
 	 *
-	 * Walks the product's product_cat assignments and returns the name of
-	 * the first term that is a direct child of the `mood` wrapper term,
-	 * walking up the parent chain so deeper sub-terms still resolve.
+	 * Ticking a feeling is enough; its parent mood is found for it.
 	 *
 	 * @param int $productId Product post ID.
 	 *
@@ -60,31 +54,9 @@ class ProductMood implements ServiceInterface
 	 */
 	public static function getName(int $productId): string
 	{
-		$wrapper = \get_term_by('slug', self::WRAPPER_SLUG, 'product_cat');
-		if (!$wrapper || \is_wp_error($wrapper)) {
-			return '';
-		}
-		$wrapperId = (int) $wrapper->term_id;
+		$mood = ProductFacts::mood($productId);
 
-		$termIds = \wp_get_post_terms($productId, 'product_cat', ['fields' => 'ids']);
-		if (\is_wp_error($termIds) || empty($termIds)) {
-			return '';
-		}
-
-		foreach ($termIds as $termId) {
-			$current = \get_term((int) $termId, 'product_cat');
-			while ($current && !\is_wp_error($current)) {
-				if ((int) $current->parent === $wrapperId) {
-					return (string) $current->name;
-				}
-				if (0 === (int) $current->parent) {
-					break;
-				}
-				$current = \get_term((int) $current->parent, 'product_cat');
-			}
-		}
-
-		return '';
+		return $mood ? (string) $mood->name : '';
 	}
 
 	/**

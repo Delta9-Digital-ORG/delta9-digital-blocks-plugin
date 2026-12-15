@@ -6,6 +6,7 @@
  * @package Delta9DigitalBlocksPlugin
  */
 
+use Delta9DigitalBlocksPlugin\ProductData\ProductFacts;
 use Delta9DigitalBlocksPluginVendor\EightshiftLibs\Helpers\Helpers;
 
 $manifest = Helpers::getManifestByDir(__DIR__);
@@ -51,149 +52,34 @@ if(!isset($product) || !is_object($product) || !method_exists($product, 'get_id'
 	return;
 }
 
-$productCategories = get_the_terms($product->get_id(), 'product_cat');
+$productID = (int) $product->get_id();
 
-if(empty($productCategories) || is_wp_error($productCategories)) {
-	return;
-}
+// What the block prints depends on its "Ingredient Text" setting:
+// - ingredients:  the names of the product's ingredients.
+// - all-benefits: every benefit line of its ingredients and cannabinoids.
+// - anything else ("top-benefits", "top-product-benefits", "Nutrition
+//   Facts"): the card chips — the product's own list when one is typed on
+//   the product, otherwise its ticked feelings, four at most.
+switch ($productIngredientsDisplay) {
+	case 'ingredients':
+		$productIngredientsText = array_column(ProductFacts::rows($productID, 'ingredients'), 'name');
+		break;
 
-// Get ingredient categories.
-$args = array(
-    'taxonomy' => 'product_cat',
-    'hide_empty' => false,
-    'slug' => 'ingredients',
-    'parent' => 0
-);
-$product_cat = get_terms($args);
+	case 'all-benefits':
+		$productIngredientsText = array();
 
-$productIngredients = array();
-
-if(!empty($product_cat) && !is_wp_error($product_cat)) {
-	$parentCatID = $product_cat[0]->term_id;
-
-	foreach($productCategories as $prodCat) {
-		if($prodCat->parent == $parentCatID) {
-			$productIngredients[] = get_term_by('term_id', $prodCat->term_id, 'product_cat');
-		}
-	}
-}
-
-$productIngredientsText = array();
-
-foreach($productIngredients as $productIngredient) {
-	$plainDesc = wp_strip_all_tags($productIngredient->description);
-	$descLines = array_filter(preg_split('/\r\n|\r|\n/', $plainDesc), function($line) {
-		return !empty(trim($line));
-	});
-	$descLines = array_values($descLines);
-
-	switch($productIngredientsDisplay) {
-		case 'ingredients':
-			$productIngredientsText[] = $productIngredient->name;
-			break;
-		case 'Nutrition Facts':
-		case 'top-benefits':
-			if(!empty($descLines)) {
-				$productIngredientsText[] = trim($descLines[0]);
-			}
-			break;
-		case 'all-benefits':
-			foreach($descLines as $line) {
-				$productIngredientsText[] = trim($line);
-			}
-			break;
-	}
-}
-
-// Collect ingredient short benefits (first line of description).
-$ingredientBenefits = array_values(array_filter($productIngredientsText, function($text) {
-	return !empty(trim($text));
-}));
-
-// Collect cana-facts benefits (first line of description per category).
-$canaFactsBenefits = array();
-$canaFactsArgs = array(
-	'taxonomy' => 'product_cat',
-	'hide_empty' => false,
-	'slug' => 'cana-facts',
-	'parent' => 0
-);
-$canaFactsCat = get_terms($canaFactsArgs);
-
-if(!empty($canaFactsCat) && !is_wp_error($canaFactsCat)) {
-	$canaFactsParentID = $canaFactsCat[0]->term_id;
-
-	foreach($productCategories as $prodCat) {
-		if($prodCat->parent == $canaFactsParentID) {
-			$canaFactTerm = get_term_by('term_id', $prodCat->term_id, 'product_cat');
-			if($canaFactTerm) {
-				$plainText = wp_strip_all_tags($canaFactTerm->description);
-				$factLines = preg_split('/\r\n|\r|\n/', $plainText);
-				foreach($factLines as $line) {
-					$line = trim($line);
-					if(!empty($line)) {
-						$canaFactsBenefits[] = $line;
-					}
-				}
+		foreach (array_merge(ProductFacts::rows($productID, 'ingredients'), ProductFacts::rows($productID, 'cana-facts')) as $row) {
+			foreach ($row['children'] as $line) {
+				$productIngredientsText[strtolower($line)] = $line;
 			}
 		}
-	}
-}
 
-// Interleave: ingredient 1st, cana-fact 1st, ingredient 2nd, cana-fact 2nd, etc.
-// Dedupe case-insensitive as we go.
-$productIngredientsText = array();
-$seen = array();
-$maxIndex = max(count($ingredientBenefits), count($canaFactsBenefits));
+		$productIngredientsText = array_values($productIngredientsText);
+		break;
 
-// all-benefits: no min/max, show all unique benefits.
-// Nutrition Facts / top-benefits: min 2, max 4.
-$useLimit = ($productIngredientsDisplay !== 'all-benefits');
-$maxFacts = $useLimit ? 4 : PHP_INT_MAX;
-
-for($i = 0; $i < $maxIndex && count($productIngredientsText) < $maxFacts; $i++) {
-	if(isset($ingredientBenefits[$i])) {
-		$lower = strtolower(trim($ingredientBenefits[$i]));
-		if(!isset($seen[$lower])) {
-			$seen[$lower] = true;
-			$productIngredientsText[] = $ingredientBenefits[$i];
-		}
-	}
-	if(isset($canaFactsBenefits[$i]) && count($productIngredientsText) < $maxFacts) {
-		$lower = strtolower(trim($canaFactsBenefits[$i]));
-		if(!isset($seen[$lower])) {
-			$seen[$lower] = true;
-			$productIngredientsText[] = $canaFactsBenefits[$i];
-		}
-	}
-}
-
-// Sort by character count and pair short with long, alternating order.
-if($useLimit) {
-	usort($productIngredientsText, function($a, $b) {
-		return strlen(trim($a)) - strlen(trim($b));
-	});
-
-	$sorted = array();
-	$total = count($productIngredientsText);
-	$half = ceil($total / 2);
-
-	for($i = 0; $i < $half; $i++) {
-		$short = $productIngredientsText[$i];
-		$long = isset($productIngredientsText[$total - 1 - $i]) && ($total - 1 - $i) !== $i
-			? $productIngredientsText[$total - 1 - $i]
-			: null;
-
-		if($i % 2 === 0) {
-			$sorted[] = $short;
-			if($long) $sorted[] = $long;
-		} else {
-			if($long) $sorted[] = $long;
-			$sorted[] = $short;
-		}
-	}
-
-	$productIngredientsText = $sorted;
+	default:
+		$productIngredientsText = ProductFacts::chips($productID, 4);
+		break;
 }
 
 if(!empty($productIngredientsText)) {
@@ -202,7 +88,7 @@ if(!empty($productIngredientsText)) {
 	foreach($productIngredientsText as $ingredientText) {
 		if(!empty(trim($ingredientText))) {
 			echo '<div class="product-ingredients-container">';
-				echo '<span class="product-ingredients-name"><strong>' . wp_kses_post($ingredientText) . '</strong></span>';
+				echo '<span class="product-ingredients-name"><strong>' . esc_html($ingredientText) . '</strong></span>';
 			echo '</div>';
 		}
 	}

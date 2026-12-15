@@ -30,16 +30,14 @@ final class SingleProductData
 	 * @param int[] $explicitIds Optional explicit sibling override from the block attribute.
 	 *
 	 * @return array{active: array<string, mixed>, flavors: array<int, array<string, mixed>>, group: string}|null
-	 *         Null when the product has no resolvable top-level category.
+	 *         Always an array for a product; `group` is '' when it has no category yet.
 	 *         `group` is that category's slug (e.g. `thc-drinks`, `gummies`).
 	 */
 	public static function getState(WC_Product $product, array $explicitIds = [], string $descriptionSource = 'description'): ?array
 	{
+		// A product with no category yet still gets its page: it is shown on
+		// its own, with no flavor siblings.
 		$topCat = self::resolveTopCategory($product->get_id());
-
-		if (!$topCat) {
-			return null;
-		}
 
 		$queryArgs = [
 			'limit' => -1,
@@ -50,8 +48,10 @@ final class SingleProductData
 
 		if (!empty($explicitIds)) {
 			$queryArgs['include'] = \array_map('intval', $explicitIds);
-		} else {
+		} elseif ($topCat) {
 			$queryArgs['category'] = [$topCat->slug];
+		} else {
+			$queryArgs['include'] = [$product->get_id()];
 		}
 
 		// Out-of-stock siblings are kept: the flavor picker shows them disabled
@@ -84,7 +84,7 @@ final class SingleProductData
 		return [
 			'active' => $active,
 			'flavors' => $flavors,
-			'group' => (string) $topCat->slug,
+			'group' => $topCat ? (string) $topCat->slug : '',
 		];
 	}
 
@@ -216,6 +216,12 @@ final class SingleProductData
 
 		$raw = (string) \get_post_meta($p->get_id(), '_custom_product_description_text_field', true);
 
+		// The legacy field has no admin input any more. A product without it
+		// (every new product) uses its WooCommerce short description.
+		if (\trim($raw) === '') {
+			return self::resolveDescription($p, 'short_description');
+		}
+
 		return \trim(\wpautop(\esc_html($raw)));
 	}
 
@@ -297,7 +303,8 @@ final class SingleProductData
 			'cardImage' => \wp_get_attachment_image_url($p->get_image_id(), 'medium') ?: '',
 			'cardBg' => (string) \get_post_meta($id, '_yb_card_bg', true),
 			'nameColor' => (string) \get_post_meta($id, '_yb_name_color', true),
-			'pageBg' => (string) \get_post_meta($id, '_yb_page_bg', true),
+			// The page takes the package colour; there is no separate page colour.
+			'pageBg' => (string) \get_post_meta($id, '_yb_card_bg', true),
 			'pageContrast' => (string) \get_post_meta($id, '_yb_name_color', true),
 			'description' => self::resolveDescription($p, $descriptionSource),
 			'cannafacts' => \trim(\implode("\n", \array_filter([

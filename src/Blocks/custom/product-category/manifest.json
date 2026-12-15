@@ -85,6 +85,11 @@
 				"label": "Cana Facts",
 				"value": "cana-facts",
 				"restName": "cana-facts"
+			},
+			{
+				"label": "Claims",
+				"value": "claims",
+				"restName": "claims"
 			}
 		],
 		"displayFormat": [
