@@ -4,7 +4,10 @@
  * Shared renderer for the single-product block's "The Experience" tab.
  *
  * The tab repeats what the product card shows on hover in the shop grids,
- * from the same product_cat data:
+ * from the same product data. Where ProductFacts exists (the product data
+ * structure that moved facts off product_cat), it is read through that, the
+ * same rows the card prints; otherwise from the legacy product_cat wrapper
+ * terms (Active Ingredients › CBG › 10mg, Nutrition Facts › Sugars › 0):
  *
  * 1. Mood (Daytime / Nighttime / Anytime) in a centered thick-bordered box.
  * 2. The top-benefit pills, then the cana facts: per-cannabinoid dosages
@@ -25,6 +28,7 @@ declare(strict_types=1);
 
 namespace Delta9DigitalBlocksPlugin\SingleProduct;
 
+use Delta9DigitalBlocksPlugin\ProductData\ProductFacts;
 use Delta9DigitalBlocksPlugin\ProductMood\ProductMood;
 use Delta9DigitalBlocksPluginVendor\EightshiftLibs\Helpers\Helpers;
 
@@ -53,9 +57,9 @@ final class ExperiencePanel
 	public static function render(int $productId): string
 	{
 		$mood = ProductMood::getName($productId);
-		$dosages = self::childValues($productId, self::ACTIVE_INGREDIENTS_SLUG);
+		$dosages = self::pairs($productId, 'active-ingredients', self::ACTIVE_INGREDIENTS_SLUG);
 		$benefits = self::benefitsHtml($productId);
-		$nutrition = self::childValues($productId, self::NUTRITION_FACTS_SLUG);
+		$nutrition = self::pairs($productId, 'nutrition-facts', self::NUTRITION_FACTS_SLUG);
 
 		$sugar = self::valueFor($nutrition, 'sugar');
 		$calories = self::valueFor($nutrition, 'calorie');
@@ -134,6 +138,43 @@ final class ExperiencePanel
 			'' === $unit ? '' : '<small>' . \esc_html($unit) . '</small>',
 			\esc_html($label)
 		);
+	}
+
+	/**
+	 * Name → value pairs for one data set ("CBG" / "10mg", "Calories" / "0").
+	 *
+	 * Read through ProductFacts::rows() when that class exists, the same rows
+	 * the card hover prints; otherwise from the product_cat wrapper terms.
+	 *
+	 * @param int    $productId   Product post ID.
+	 * @param string $key         ProductFacts::rows() data set.
+	 * @param string $wrapperSlug Legacy top-level product_cat slug.
+	 *
+	 * @return array<int, array{name: string, slug: string, value: string}>
+	 */
+	private static function pairs(int $productId, string $key, string $wrapperSlug): array
+	{
+		if (!\class_exists(ProductFacts::class)) {
+			return self::childValues($productId, $wrapperSlug);
+		}
+
+		$out = [];
+
+		foreach (ProductFacts::rows($productId, $key) as $row) {
+			$value = (string) ($row['children'][0] ?? '');
+
+			if ('' === $value) {
+				continue;
+			}
+
+			$out[] = [
+				'name' => (string) $row['name'],
+				'slug' => \sanitize_title((string) $row['name']),
+				'value' => $value,
+			];
+		}
+
+		return $out;
 	}
 
 	/**
