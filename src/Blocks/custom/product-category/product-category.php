@@ -6,12 +6,8 @@
  * @package Delta9DigitalBlocksPlugin
  */
 
+use Delta9DigitalBlocksPlugin\ProductData\ProductFacts;
 use Delta9DigitalBlocksPluginVendor\EightshiftLibs\Helpers\Helpers;
-
-// Needs the WooCommerce product_cat taxonomy; render nothing on sites without it.
-if (!\taxonomy_exists('product_cat')) {
-	return;
-}
 
 $manifest = Helpers::getManifestByDir(__DIR__);
 
@@ -31,10 +27,14 @@ $productCategoryDisplayIcon = Helpers::checkAttr('productCategoryDisplayIcon', $
 
 global $product;
 
-if(isset($product)) {
+// No product in context (site editor preview, a pattern outside a product
+// loop): print the empty container rather than another product's data.
+if ($product instanceof \WC_Product) {
 	$productID = $product->get_id();
+} elseif (get_post_type() === 'product') {
+	$productID = (int) get_the_ID();
 } else {
-	$productID = 584;
+	$productID = 0;
 }
 
 if($productCategoryBorder) {
@@ -51,132 +51,77 @@ if($productCategoryFormat == 'Stacked') {
 	$blockClass .= " product-category-format-reverse-order";
 }
 
-$categoriesArray = array();
-$productParentCats = array();
-$productChildCats = array();
-$productCategories = get_the_terms( $productID, 'product_cat' );
+// One row per item: name, optional icon, child lines. The data set is the
+// value picked in the block ("mood", "ingredients", "active-ingredients"…);
+// where each one is stored is ProductFacts' business, not this template's.
+$rows = $productID ? ProductFacts::rows($productID, (string) $productCategorySlug) : [];
 
-foreach($productCategories as $prodCat) {
-	if($prodCat->parent == 0) {
-		$productParentCats[] = $prodCat->term_id;
-	} else {
-		$productChildCats[] = $prodCat->term_id;
-	}
-}
+echo '<div class="' . esc_attr($blockClass) . ' product-categories-container">';
 
-$args = array(
-    'hide_empty' => false,
-    'parent'   => 0
-);
-$product_cat = wp_get_post_terms($productID, 'product_cat', $args);
-
-foreach ($product_cat as $parent_product_cat) {
-	if(in_array($parent_product_cat->term_id, $productParentCats) && $parent_product_cat->slug == $productCategorySlug) {
-		$categoriesArray[$parent_product_cat->slug]['object'] = $parent_product_cat;
-		
-		$child_args = array(
-		            'hide_empty' => false,
-		            'parent'   => $parent_product_cat->term_id
-		        );
-		$child_product_cats = wp_get_post_terms($productID, 'product_cat', $child_args);
-		
-		// Subcategories
-		foreach ($child_product_cats as $child_product_cat) {
-			if(in_array($child_product_cat->term_id, $productChildCats)) {
-				$categoriesArray[$parent_product_cat->slug]['children'][$child_product_cat->term_id]['object'] = $child_product_cat;
-				
-				$subcat_child_args = array(
-		            'hide_empty' => false,
-		            'parent'   => $child_product_cat->term_id
-		        );
-			    $subcat_product_cats = wp_get_post_terms($productID, 'product_cat', $subcat_child_args);
-				
-				foreach($subcat_product_cats as $subcat) {
-					if($subcat->parent == $child_product_cat->term_id && $subcat->count != 0) {
-						$categoriesArray[$parent_product_cat->slug]['children'][$child_product_cat->term_id]['children'][] = $subcat;
-					}
-				}
-			}
-		}
-	}
-}
-
-echo '<div class="' . $blockClass . ' product-categories-container">';
-
-if(!empty($categoriesArray)) {
-	foreach($categoriesArray as $parentCategory) {
-		if(!empty($parentCategory['children']) && count($parentCategory['children']) > 0) {
-			foreach($parentCategory['children'] as $catChild) {
-				$catChildObj = $catChild['object'];
-				
-				if($productCategorySlug == 'active-ingredient-label') {
-					if(strlen($catChildObj->name) < 12) {
-						$spacing = "&nbsp;&nbsp;";
-						$class = "product-category-active-ingredient-label-small";
-					} else {
-						$spacing = "&nbsp;&nbsp;";
-						$class = "product-category-active-ingredient-label-large";
-					}
-				?>
-					<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
-						<circle cx="50" cy="50" r="50"/>
-						<path id="circlePath" fill="none" stroke-width="none" stroke="none" d="
-							M 15, 50
-							a 5,5 0 1,1 70,0
-							a 5,5 0 1,1 -70,0
-						" />
-						<text class="<?php echo $class; ?>">
-							<textPath id="textPath" href="#circlePath">
-								<?php echo $catChildObj->name . $spacing . $catChildObj->name; ?>
-					    	</textPath>
-						</text>
-						<?php
-						if(isset($catChild['children']) && $productCategoryDisplayGrandchildren) {
-							foreach($catChild['children'] as $subCat) {
-								$centeredText = explode(' ', $subCat->name);
-								?>
-								<text class="product-category-active-ingredient-label-inner-text" x="50%" y="42%">
-									<?php echo $centeredText[0]; ?>
-								</text>
-								<text class="product-category-active-ingredient-label-inner-text" x="50%" y="58%">
-									<?php echo $centeredText[1]; ?>
-								</text>
-								<?php
-							}
-						}
+foreach ($rows as $row) {
+	if ($productCategorySlug === 'active-ingredient-label') {
+		$class = strlen($row['name']) < 12
+			? 'product-category-active-ingredient-label-small'
+			: 'product-category-active-ingredient-label-large';
+		?>
+		<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+			<circle cx="50" cy="50" r="50"/>
+			<path id="circlePath" fill="none" stroke-width="none" stroke="none" d="
+				M 15, 50
+				a 5,5 0 1,1 70,0
+				a 5,5 0 1,1 -70,0
+			" />
+			<text class="<?php echo esc_attr($class); ?>">
+				<textPath id="textPath" href="#circlePath">
+					<?php echo esc_html($row['name']) . '&nbsp;&nbsp;' . esc_html($row['name']); ?>
+				</textPath>
+			</text>
+			<?php
+			if ($productCategoryDisplayGrandchildren) {
+				foreach ($row['children'] as $child) {
+					// "5mg THC" prints on two centred lines.
+					$parts = explode(' ', $child, 2);
 					?>
-					</svg>
-				<?php
-				
-				} elseif($productCategoryDisplayIcon) {
-					$thumbnail_id = get_term_meta( $catChildObj->term_id, 'thumbnail_id', true );
-					
-					if($thumbnail_id !== "0") {
-						$image = file_get_contents(wp_get_attachment_url( $thumbnail_id ));
-						$image = str_replace('<?xml version="1.0" encoding="UTF-8"?>', '', $image);
-						$image = str_replace('<svg', '<svg height="100" width="100"', $image);
-						
-						echo '<div class="product-category-container product-category-icon-container">';
-							echo $image;
-							echo '<div class="product-category-name">' . $catChildObj->name . '</div>';
-						echo '</div>';
-					}
-				} else {
-					echo '<div class="product-category-container">';
-						echo '<span class="product-category-name">' . $catChildObj->name . '</span>';
-						
-						if(isset($catChild['children']) && $productCategoryDisplayGrandchildren) {
-							foreach($catChild['children'] as $subCat) {
-								echo '<span class="product-category-subcategory">' . $subCat->name . '</span>';
-							}
-						}
-						
-					echo '</div>';
+					<text class="product-category-active-ingredient-label-inner-text" x="50%" y="42%">
+						<?php echo esc_html($parts[0]); ?>
+					</text>
+					<text class="product-category-active-ingredient-label-inner-text" x="50%" y="58%">
+						<?php echo esc_html($parts[1] ?? ''); ?>
+					</text>
+					<?php
 				}
 			}
+			?>
+		</svg>
+		<?php
+	} elseif ($productCategoryDisplayIcon) {
+		// Icon read from disk, not over HTTP, and scoped to its attachment so
+		// one icon's <style> cannot restyle another on the same page. An item
+		// with no icon yet still prints its name.
+		$icon = ProductFacts::inlineIcon((int) $row['iconId']);
+
+		if ($icon === '' && $row['iconId']) {
+			$icon = wp_get_attachment_image($row['iconId'], 'thumbnail', false, ['width' => 100, 'height' => 100]);
 		}
+
+		$itemClass = !empty($row['slug']) ? ' product-category-icon-container--' . sanitize_html_class($row['slug']) : '';
+
+		echo '<div class="product-category-container product-category-icon-container' . esc_attr($itemClass) . '">';
+			echo $icon; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- SVG uploaded through Safe SVG, or core image markup.
+			echo '<div class="product-category-name">' . esc_html($row['name']) . '</div>';
+		echo '</div>';
+	} else {
+		echo '<div class="product-category-container">';
+			echo '<span class="product-category-name">' . esc_html($row['name']) . '</span>';
+
+			if ($productCategoryDisplayGrandchildren) {
+				foreach ($row['children'] as $child) {
+					echo '<span class="product-category-subcategory">' . esc_html($child) . '</span>';
+				}
+			}
+
+		echo '</div>';
 	}
 }
-echo "</div>";
 
-?>
+echo '</div>';

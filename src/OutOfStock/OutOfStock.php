@@ -22,6 +22,7 @@ declare(strict_types=1);
 
 namespace Delta9DigitalBlocksPlugin\OutOfStock;
 
+use Delta9DigitalBlocksPlugin\ProductData\ProductFacts;
 use Delta9DigitalBlocksPlugin\ProductBadges\ProductBadges;
 use Delta9DigitalBlocksPluginVendor\EightshiftLibs\Services\ServiceInterface;
 use WP_Block;
@@ -86,10 +87,10 @@ class OutOfStock implements ServiceInterface
 	}
 
 	/**
-	 * Pill text color for a product: the darker of its brand package pair
-	 * (product_tag `package-N` → theme.json `package-N-primary/secondary`),
-	 * so it reads on the pill's white background. Empty when the product has
-	 * no package tag; the stylesheet then falls back to black.
+	 * Pill text color for a product: the darker of its two colour fields
+	 * (package colour and accent colour), so it reads on the pill's white
+	 * background. Empty when the product has no colours yet; the stylesheet
+	 * then falls back to black.
 	 *
 	 * @param int $productId Product post id.
 	 *
@@ -97,49 +98,7 @@ class OutOfStock implements ServiceInterface
 	 */
 	public static function getPackageInk(int $productId): string
 	{
-		$tags = \get_the_terms($productId, 'product_tag');
-
-		if (!\is_array($tags)) {
-			return '';
-		}
-
-		$package = 0;
-
-		foreach ($tags as $tag) {
-			if (\preg_match('/^package-(\d+)$/', $tag->slug, $match)) {
-				$package = (int) $match[1];
-				break;
-			}
-		}
-
-		if ($package === 0) {
-			return '';
-		}
-
-		static $palette = null;
-
-		if ($palette === null) {
-			$palette = [];
-
-			foreach ((array) \wp_get_global_settings(['color', 'palette', 'theme']) as $color) {
-				if (isset($color['slug'], $color['color'])) {
-					$palette[$color['slug']] = (string) $color['color'];
-				}
-			}
-		}
-
-		$colors = \array_filter([
-			$palette["package-{$package}-primary"] ?? '',
-			$palette["package-{$package}-secondary"] ?? '',
-		], static fn(string $color): bool => self::isHex($color));
-
-		if ($colors === []) {
-			return '';
-		}
-
-		\usort($colors, static fn(string $a, string $b): int => self::luminance($a) <=> self::luminance($b));
-
-		return $colors[0];
+		return ProductFacts::colors($productId)['ink'];
 	}
 
 	/**

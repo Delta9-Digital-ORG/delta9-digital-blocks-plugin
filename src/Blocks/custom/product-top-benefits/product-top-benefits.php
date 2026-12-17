@@ -103,17 +103,9 @@ if (!$productObj || !method_exists($productObj, 'get_id')) {
 	return;
 }
 
-// Read the curated benefits from the product meta box.
-$rawBenefits = get_post_meta($productObj->get_id(), TopBenefits::META_KEY, true);
-$benefits = $rawBenefits ? json_decode($rawBenefits, true) : array();
-
-$benefits = is_array($benefits)
-	? array_values(array_filter(array_map('trim', $benefits), function ($benefit) {
-		return $benefit !== '';
-	}))
-	: array();
-
-$benefits = array_slice($benefits, 0, $productTopBenefitsMax);
+// The product's own chip list when one is typed on the product, otherwise
+// its ticked feelings.
+$benefits = \Delta9DigitalBlocksPlugin\ProductData\ProductFacts::chips((int) $productObj->get_id(), $productTopBenefitsMax);
 
 if (empty($benefits)) {
 	return;

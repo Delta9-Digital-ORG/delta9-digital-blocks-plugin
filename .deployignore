@@ -16,7 +16,7 @@ composer.json
 composer.lock
 storybook/
 tests/
-docs/
+/docs/
 CODE_OF_CONDUCT.md
 CHANGELOG.md
 LICENSE

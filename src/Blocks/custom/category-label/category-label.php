@@ -29,19 +29,30 @@ $categoryLabelTransform = (Helpers::checkAttr('categoryLabelTransform', $attribu
 $parentName = '';
 $childName = '';
 
+// Taxonomies whose archives this label describes, and the name printed as
+// the parent of their top-level terms ("Daytime" reads "Daytime Mood").
+$labelTaxonomies = [
+	'product_cat' => '',
+	'product_mood' => __('Mood', 'delta9-digital-blocks-plugin'),
+	'product_cannabinoid' => __('Active Ingredients', 'delta9-digital-blocks-plugin'),
+];
+
 if ($categoryLabelSource === 'archive') {
 	// Get the current queried term on a taxonomy archive page.
 	$currentTerm = get_queried_object();
 
-	if ($currentTerm instanceof WP_Term && $currentTerm->taxonomy === 'product_cat') {
+	if ($currentTerm instanceof WP_Term && isset($labelTaxonomies[$currentTerm->taxonomy])) {
+		$rootName = $labelTaxonomies[$currentTerm->taxonomy];
+
 		if ($currentTerm->parent !== 0) {
 			// Current term has a parent — it's the child.
-			$parentTerm = get_term($currentTerm->parent, 'product_cat');
-
+			$parentTerm = get_term($currentTerm->parent, $currentTerm->taxonomy);
 			if ($parentTerm && !is_wp_error($parentTerm)) {
 				$parentName = $parentTerm->name;
 			}
-
+			$childName = $currentTerm->name;
+		} elseif ($rootName !== '') {
+			$parentName = $rootName;
 			$childName = $currentTerm->name;
 		} else {
 			// Current term is a top-level category — treat it as parent only.
@@ -55,7 +66,7 @@ if ($categoryLabelSource === 'archive') {
 	if (isset($product)) {
 		$productID = $product->get_id();
 	} else {
-		$productID = 584;
+		$productID = 0;
 	}
 
 	$productCategories = get_the_terms($productID, 'product_cat');
