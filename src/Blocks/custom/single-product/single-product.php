@@ -53,6 +53,11 @@ if ( ! $state ) {
 $flavors = $state['flavors'];
 $active  = $state['active'];
 
+// The Experience is the first tab and opens by default. A product with no
+// mood / dosage / benefit / nutrition terms renders an empty Experience
+// panel, so it opens on its Description instead.
+$yb_initial_tab = '' !== trim( (string) ( $active['experience'] ?? '' ) ) ? 'experience' : 'description';
+
 // Seed the Interactivity API state on the server. The view script reads it via
 // `import { store } from '@wordpress/interactivity'` and shares the same
 // namespace key ('delta9/singleProduct').
@@ -67,7 +72,7 @@ wp_interactivity_state(
 	[
 		'activeId'       => $active['id'],
 		'qty'            => $initial_qty,
-		'tab'            => 'description',
+		'tab'            => $yb_initial_tab,
 		'packIndex'      => 0,
 		'currencySymbol' => html_entity_decode( get_woocommerce_currency_symbol(), ENT_QUOTES, 'UTF-8' ),
 		'flavors'        => $flavors,
@@ -232,22 +237,17 @@ $yb_mood_label = static function ( $mood ) {
 			<div class="yb-single-product__tabs">
 				<button
 					type="button"
-					class="is-active"
-					data-wp-context='<?php echo esc_attr( wp_json_encode( [ 'tab' => 'description' ] ) ); ?>'
-					data-wp-on--click="actions.selectTab"
-				><?php esc_html_e( 'Description', 'delta9-digital-blocks-plugin' ); ?></button>
-
-				<button
-					type="button"
-					data-wp-context='<?php echo esc_attr( wp_json_encode( [ 'tab' => 'benefits' ] ) ); ?>'
+					<?php echo 'experience' === $yb_initial_tab ? 'class="is-active"' : ''; ?>
+					data-wp-context='<?php echo esc_attr( wp_json_encode( [ 'tab' => 'experience' ] ) ); ?>'
 					data-wp-on--click="actions.selectTab"
 				><?php esc_html_e( 'The Experience', 'delta9-digital-blocks-plugin' ); ?></button>
 
 				<button
 					type="button"
-					data-wp-context='<?php echo esc_attr( wp_json_encode( [ 'tab' => 'cannafacts' ] ) ); ?>'
+					<?php echo 'description' === $yb_initial_tab ? 'class="is-active"' : ''; ?>
+					data-wp-context='<?php echo esc_attr( wp_json_encode( [ 'tab' => 'description' ] ) ); ?>'
 					data-wp-on--click="actions.selectTab"
-				><?php esc_html_e( 'Nutritional facts', 'delta9-digital-blocks-plugin' ); ?></button>
+				><?php esc_html_e( 'Description', 'delta9-digital-blocks-plugin' ); ?></button>
 			</div>
 
 			<div class="yb-single-product__panelCard">
@@ -256,32 +256,26 @@ $yb_mood_label = static function ( $mood ) {
 				// the section. Each tab's body is rendered on the server as
 				// HTML (so its paragraphs, line breaks and lists survive —
 				// data-wp-text used to flatten them to a run-on block) and is
-				// shown or hidden by a `hidden` binding, the same pattern the
-				// nutrition table below uses. Picking a flavor navigates to that
-				// product's own page, so the copy is fixed for the life of the
+				// shown or hidden by a `hidden` binding. Picking a flavor
+				// navigates to that product's own page, so the copy is fixed for the life of the
 				// page; only the tab toggle needs the Interactivity API.
 				?>
 				<div
 					class="yb-single-product__panelCard__body"
 					data-wp-bind--hidden="state.descriptionHidden"
+					<?php echo 'description' === $yb_initial_tab ? '' : 'hidden'; ?>
 				><?php echo wp_kses_post( (string) $active['description'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped — wp_kses_post sanitises. ?></div>
 
-				<div
-					class="yb-single-product__panelCard__body"
-					data-wp-bind--hidden="state.benefitsHidden"
-					hidden
-				><?php echo wp_kses_post( (string) $active['benefits'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped — wp_kses_post sanitises. ?></div>
-
 				<?php
-				// The FDA panel is real markup, not part of the panel body.
-				// Same renderer as the description row's nutrition card, so
-				// the two copies of this grid can't drift apart.
-				echo \Delta9DigitalBlocksPlugin\SingleProduct\NutritionFactsTable::render(
-					$active['nutritionFacts'],
-					'yb-single-product__nfTable',
-					'data-wp-bind--hidden="state.nutritionHidden" hidden'
-				); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped — renderer escapes labels and values.
+				// The Experience: the product card's hover content (mood,
+				// dosages + top benefits, NO HANGOVER / sugar / calories),
+				// built from the same product_cat terms. See ExperiencePanel.
 				?>
+				<div
+					class="yb-single-product__panelCard__body yb-single-product__panelCard__body--experience"
+					data-wp-bind--hidden="state.experienceHidden"
+					<?php echo 'experience' === $yb_initial_tab ? '' : 'hidden'; ?>
+				><?php echo $active['experience']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped — ExperiencePanel escapes every value. ?></div>
 			</div>
 		</div>
 
@@ -579,21 +573,16 @@ const { state } = store( 'delta9/singleProduct', {
 			const idx = ( typeof ctx?.slotIndex === 'number' ) ? ctx.slotIndex : 0;
 			return ( f?.gallery?.[ idx ] ) ? f.gallery[ idx ].alt : '';
 		},
-		// The Description and Benefits tabs are each a server-rendered HTML
-		// block in the panel, shown or hidden by these bindings (same pattern
-		// as the nutrition table), so the copy keeps its paragraphs, line
-		// breaks and lists instead of being re-written as plain text.
+		// The Description and The Experience tabs are each a server-rendered
+		// HTML block in the panel, shown or hidden by these bindings, so the
+		// markup keeps its paragraphs, lists and layout instead of being
+		// re-written as plain text. Phrased as "hidden" rather than
+		// "visible" so the binding needs no negation.
 		get descriptionHidden() {
 			return state.tab !== 'description';
 		},
-		get benefitsHidden() {
-			return state.tab !== 'benefits';
-		},
-		// Drives the `hidden` attribute on the server-rendered nutrition
-		// panel, which only belongs to the "Nutritional facts" tab. Phrased
-		// as "hidden" rather than "visible" so the binding needs no negation.
-		get nutritionHidden() {
-			return state.tab !== 'cannafacts';
+		get experienceHidden() {
+			return state.tab !== 'experience';
 		},
 	},
 	actions: {
