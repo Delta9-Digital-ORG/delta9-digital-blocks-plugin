@@ -14,6 +14,8 @@ declare(strict_types=1);
 
 namespace Delta9DigitalBlocksPlugin\SingleProduct;
 
+use Delta9DigitalBlocksPlugin\ProductBadges\ProductBadges;
+use Delta9DigitalBlocksPlugin\ProductMood\ProductMood;
 use WC_Product;
 
 /**
@@ -27,10 +29,11 @@ final class SingleProductData
 	 * @param WC_Product $product Product the page/preview is for.
 	 * @param int[] $explicitIds Optional explicit sibling override from the block attribute.
 	 *
-	 * @return array{active: array<string, mixed>, flavors: array<int, array<string, mixed>>, topCategory: string}|null
+	 * @return array{active: array<string, mixed>, flavors: array<int, array<string, mixed>>, group: string}|null
 	 *         Null when the product has no resolvable top-level category.
+	 *         `group` is that category's slug (e.g. `thc-drinks`, `gummies`).
 	 */
-	public static function getState(WC_Product $product, array $explicitIds = []): ?array
+	public static function getState(WC_Product $product, array $explicitIds = [], string $descriptionSource = 'description'): ?array
 	{
 		$topCat = self::resolveTopCategory($product->get_id());
 
@@ -51,13 +54,19 @@ final class SingleProductData
 			$queryArgs['category'] = [$topCat->slug];
 		}
 
+		// Out-of-stock siblings are kept: the flavor picker shows them disabled
+		// (struck name, faded, not clickable) rather than hiding them. See the
+		// `inStock` key in buildFlavor().
 		$siblings = \wc_get_products($queryArgs);
 
 		if (empty($siblings)) {
 			$siblings = [$product];
 		}
 
-		$flavors = \array_values(\array_map([self::class, 'buildFlavor'], $siblings));
+		$flavors = \array_values(\array_map(
+			static fn(WC_Product $sibling): array => self::buildFlavor($sibling, $descriptionSource),
+			$siblings
+		));
 
 		// Active flavor — the current product if it's in the sibling list,
 		// otherwise fall back to the first sibling.
@@ -75,7 +84,7 @@ final class SingleProductData
 		return [
 			'active' => $active,
 			'flavors' => $flavors,
-			'topCategory' => $topCat->slug,
+			'group' => (string) $topCat->slug,
 		];
 	}
 
@@ -119,47 +128,6 @@ final class SingleProductData
 		}
 
 		return null;
-	}
-
-	/**
-	 * Resolve the top-level Mood term name for a product.
-	 *
-	 * Walks the product's product_cat assignments and returns the name of
-	 * the first term that is a direct child of the `mood` wrapper term
-	 * (Anytime / Daytime / Nighttime). Walks up the parent chain so deeper
-	 * sub-terms still resolve to their top-level mood.
-	 *
-	 * @param int $productId Product post ID.
-	 *
-	 * @return string Mood label, or empty string if none.
-	 */
-	private static function resolveMood(int $productId): string
-	{
-		$wrapper = \get_term_by('slug', 'mood', 'product_cat');
-		if (!$wrapper || \is_wp_error($wrapper)) {
-			return '';
-		}
-		$wrapperId = (int) $wrapper->term_id;
-
-		$termIds = \wp_get_post_terms($productId, 'product_cat', ['fields' => 'ids']);
-		if (\is_wp_error($termIds) || empty($termIds)) {
-			return '';
-		}
-
-		foreach ($termIds as $termId) {
-			$current = \get_term((int) $termId, 'product_cat');
-			while ($current && !\is_wp_error($current)) {
-				if ((int) $current->parent === $wrapperId) {
-					return (string) $current->name;
-				}
-				if (0 === (int) $current->parent) {
-					break;
-				}
-				$current = \get_term((int) $current->parent, 'product_cat');
-			}
-		}
-
-		return '';
 	}
 
 	/**
@@ -215,14 +183,52 @@ final class SingleProductData
 	}
 
 	/**
+	 * Resolve the formatted copy shown in the block's Description tab.
+	 *
+	 * Returns ready-to-render HTML. The panel body is printed on the server
+	 * and shown/hidden per tab, so the copy keeps its paragraphs, line breaks
+	 * and lists on the front end instead of collapsing to a run-on block — the
+	 * old plain-text / data-wp-text path lost all of that formatting.
+	 *
+	 * 'description' (default) reads the plain-text custom field that holds the
+	 * product's visible description copy. It is escaped first so any stray
+	 * HTML-special characters stay literal, then run through wpautop() to turn
+	 * blank-line paragraph breaks into <p> and single newlines into <br>.
+	 *
+	 * 'short_description' reads WooCommerce's native short description
+	 * (post_excerpt) through WooCommerce's own `woocommerce_short_description`
+	 * filter, producing exactly the HTML WooCommerce renders it with (wpautop,
+	 * shortcodes, etc.).
+	 *
+	 * @param WC_Product $p      Product to read the description from.
+	 * @param string     $source Either 'description' or 'short_description'.
+	 *
+	 * @return string Description copy as safe HTML.
+	 */
+	private static function resolveDescription(WC_Product $p, string $source): string
+	{
+		if ($source === 'short_description') {
+			/** @var string $html */
+			$html = (string) \apply_filters('woocommerce_short_description', $p->get_short_description());
+
+			return \trim($html);
+		}
+
+		$raw = (string) \get_post_meta($p->get_id(), '_custom_product_description_text_field', true);
+
+		return \trim(\wpautop(\esc_html($raw)));
+	}
+
+	/**
 	 * Build one flavor entry. Keys mirror the fixture shape from
 	 * _mockups/single-product/app.js, so the view JS bindings don't change.
 	 *
-	 * @param WC_Product $p Product.
+	 * @param WC_Product $p                Product.
+	 * @param string     $descriptionSource Which source feeds the Description tab.
 	 *
 	 * @return array<string, mixed>
 	 */
-	private static function buildFlavor(WC_Product $p): array
+	private static function buildFlavor(WC_Product $p, string $descriptionSource = 'description'): array
 	{
 		$id = $p->get_id();
 
@@ -278,7 +284,12 @@ final class SingleProductData
 			'id' => $id,
 			'name' => $p->get_name(),
 			'cardLabel' => $cardLabel ?: $p->get_name(),
+			// False → the flavor card renders sold out: struck name, faded,
+			// not clickable (see single-product.php).
 			'inStock' => $p->is_in_stock(),
+			// One badge or null: Sold Out / Coming Soon / Price Drop / an
+			// editorial product_badge term. See ProductBadges::getBadge().
+			'badge' => ProductBadges::getBadge($id),
 			'permalink' => \get_permalink($id),
 			'priceHtml' => \html_entity_decode(\wp_strip_all_tags($p->get_price_html()), \ENT_QUOTES, 'UTF-8'),
 			'subtitle' => (string) \get_post_meta($id, '_custom_product_servings_per_container_text_field', true),
@@ -288,50 +299,25 @@ final class SingleProductData
 			'nameColor' => (string) \get_post_meta($id, '_yb_name_color', true),
 			'pageBg' => (string) \get_post_meta($id, '_yb_page_bg', true),
 			'pageContrast' => (string) \get_post_meta($id, '_yb_name_color', true),
-			'description' => (string) \get_post_meta($id, '_custom_product_description_text_field', true),
+			'description' => self::resolveDescription($p, $descriptionSource),
 			'cannafacts' => \trim(\implode("\n", \array_filter([
 				\get_post_meta($id, '_custom_product_per_serving_text_field', true),
 				\get_post_meta($id, '_custom_product_serving_size_text_field', true),
 				\get_post_meta($id, '_custom_product_servings_per_container_text_field', true),
 			]))),
 			'ingredients' => (string) \get_post_meta($id, '_custom_product_ingredients_text_field', true),
-			// Claims copy. Not rendered by the hero since its Benefits tab was
-			// removed. It used to live on the ingredients key; the two were
-			// separated so each name matches what it holds.
-			'benefits' => (string) \get_post_meta($id, '_custom_product_benefits_text_field', true),
+			// Claims copy, shown in the Benefits tab. It used to live on the
+			// ingredients key; the two were separated so each name matches
+			// what it holds. Formatted to HTML (same path as the description)
+			// because the Benefits tab is a server-rendered HTML block toggled
+			// by a `hidden` binding, so its paragraphs and line breaks survive.
+			'benefits' => \trim(\wpautop(\esc_html((string) \get_post_meta($id, '_custom_product_benefits_text_field', true)))),
 			'nutritionFacts' => self::nutritionFacts($id),
 			'starsAvg' => (float) $p->get_average_rating(),
 			'reviewCount' => (int) $p->get_review_count(),
 			'packOptions' => $packOptions,
-			'mood' => self::resolveMood($id),
+			'mood' => ProductMood::getName($id),
 			'gallery' => $gallery,
-			// Flat, unwrapped can label art for the 3D picker (attachment ID
-			// or URL). Empty → the picker draws a label from the brand colors.
-			'labelImage' => self::labelImageUrl($id),
-			// Back-face art for models that have one (the gummy pouch).
-			'labelBackImage' => self::labelImageUrl($id, '_yb_label_back_image'),
 		];
-	}
-
-	/**
-	 * Resolve a label-art meta (`_yb_label_image` by default) to a URL.
-	 *
-	 * Accepts an attachment ID (what a media field stores) or a plain URL, so
-	 * the art can be set from either a custom field or a media picker.
-	 *
-	 * @param int    $productId Product post ID.
-	 * @param string $metaKey   Which label meta to read.
-	 *
-	 * @return string
-	 */
-	private static function labelImageUrl(int $productId, string $metaKey = '_yb_label_image'): string
-	{
-		$value = \get_post_meta($productId, $metaKey, true);
-
-		if (\is_numeric($value)) {
-			return (string) (\wp_get_attachment_image_url((int) $value, 'full') ?: '');
-		}
-
-		return \is_string($value) ? \esc_url_raw($value) : '';
 	}
 }

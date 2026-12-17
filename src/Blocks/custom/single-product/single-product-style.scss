@@ -44,7 +44,7 @@
 		gap: 24px;
 	}
 
-	// Hero zone — 3-column grid (flavors | hero image | description).
+	// Hero zone — 3-column grid (flavors | hero image | tabs+panel).
 	&__hero {
 		display: grid;
 		grid-template-columns: 540px 1fr 500px;
@@ -57,10 +57,6 @@
 	// nudged half a column right so the 2 trailing cards center under
 	// the full row above.
 	&__flavors {
-		// Above the 3D canvas, which overflows its hero box and would otherwise
-		// sit over these cards and swallow their clicks.
-		position: relative;
-		z-index: 1;
 		display: grid;
 		// Narrower than the hero column it sits in, so centre it rather than
 		// leaving the slack on one side.
@@ -107,6 +103,22 @@
 			transform: translateY(-2px);
 		}
 
+		// Sold out: visible but not pickable — faded, name struck through,
+		// no hover lift. The button is also `disabled` in the markup.
+		&.is-sold-out {
+			opacity: 0.5;
+			cursor: not-allowed;
+
+			&:hover {
+				transform: none;
+			}
+
+			.yb-single-product__flavorCard__label {
+				text-decoration: line-through;
+				text-decoration-thickness: 0.08em;
+			}
+		}
+
 		&__image {
 			background-color: var(--flavor-bg, #ccc);
 			height: 60px;
@@ -115,24 +127,42 @@
 			justify-content: center;
 			border-radius: 16px 16px 0 0;
 			position: relative;
+			// Clip the can at the swatch's bottom edge only: the lowered image
+			// would otherwise poke out below the card. The mood band and white
+			// label cover everything under the swatch, and the negative top and
+			// side insets keep the can's top popping above the card.
+			clip-path: inset(-200px -200px 0 -200px);
 
 			img {
-				width: 80px;
+				// Capped at the swatch width so narrow phone cards don't show the
+				// can past the card edges. The theme's `.woocommerce img
+				// { height: auto }` wins over the height below, so the width sets
+				// the can's size.
+				width: min(96px, 100%);
 				height: 84px;
 				object-fit: contain;
+				// Sit the image lower: 18px for gummy pouches, 26px for drink
+				// cans, whose taller artwork puts the printed pill higher. The
+				// group is the top-level category slug, which differs between
+				// environments (`beverages` locally, `thc-drinks` on prod), so
+				// match loosely.
+				position: relative;
+				top: 18px;
+
+				.yb-single-product__flavors:is([data-product-group*="drink"], [data-product-group*="beverage"]) & {
+					top: 26px;
+				}
 			}
 		}
 
-		// Small variant of the out-of-stock badge, pinned to the bottom of
-		// the 60px swatch so it doesn't cover the can.
-		&__soldOut {
-			top: auto;
-			bottom: -0.5rem;
-			padding: 0.25rem 0.5rem;
-			font-size: 0.625rem;
-		}
-
 		&__label {
+			// The swatch above is `position: relative` (it anchors the product
+			// badge), which paints it — and the can overflowing out of it — over
+			// any non-positioned sibling. Position the label too so it stays on
+			// top: the white label hides the bottom of the can and the flavor
+			// name stays readable.
+			position: relative;
+			z-index: 1;
 			background: #fff;
 			padding: 8px 6px;
 			text-align: center;
@@ -156,10 +186,44 @@
 			overflow-wrap: normal;
 			hyphens: manual;
 		}
+
+		// Mood band (Day/Night/Any Time): a full-width strip in the card
+		// background that continues the swatch below the can, between it and
+		// the white label. Positioned (like the label) so it paints over the
+		// can; pulled up 10px so it hides the script flavor name at the foot of
+		// the can and sits right under the pill printed on it. Text is white
+		// unless the card background is pale, in which case the markup sets
+		// --mood-ink to the name color.
+		&__mood {
+			position: relative;
+			z-index: 1;
+			display: block;
+			margin-top: -10px;
+			padding: 4px 4px 3px;
+			background: var(--flavor-bg, #ccc);
+			color: var(--mood-ink, #fff);
+			text-align: center;
+			font-family: var(--wp--preset--font-family--ddc-hardware, "DDC Hardware", sans-serif);
+			// DDC Hardware has one weight; don't inherit a heavier one and get
+			// a faux-bold.
+			font-weight: normal;
+			font-size: 14px;
+			line-height: 1;
+			text-transform: uppercase;
+			letter-spacing: 0.04em;
+			white-space: nowrap;
+
+			// Below ~480px the theme shrinks the cards from 125px toward 90px,
+			// and "NIGHT TIME" at 14px would run edge to edge.
+			@media (max-width: 480px) {
+				font-size: 12px;
+			}
+		}
 	}
 
 	// Hero image — sits in hero column 2, self-centered.
 	&__heroImage {
+		position: relative;
 		width: 300px;
 		height: 500px;
 		justify-self: center;
@@ -172,16 +236,35 @@
 		}
 	}
 
-	// Description panel — sits in hero column 3.
+	// Tabs + panel — sits in hero column 3.
 	&__panel {
-		// Above the 3D canvas (it overflows its hero box to the right too).
-		position: relative;
-		z-index: 1;
 		width: 500px;
 		display: flex;
 		flex-direction: column;
 		gap: 24px;
 		align-self: start;
+	}
+
+	&__tabs {
+		display: flex;
+		gap: 12px;
+
+		button {
+			flex: 1 0 0;
+			padding: 6px 12px;
+			background: rgba(238, 238, 238, 0.5);
+			border: 0;
+			border-radius: 16px;
+			font: 600 14px/1.5 var(--wp--preset--font-family--poppins, "Poppins", sans-serif);
+			color: var(--page-contrast);
+			cursor: pointer;
+			transition: background 0.2s ease;
+
+			&.is-active {
+				background: var(--page-contrast);
+				color: var(--page-bg);
+			}
+		}
 	}
 
 	&__panelCard {
@@ -194,10 +277,66 @@
 		border: 1px solid rgba(255, 255, 255, 0.01);
 		min-height: 276px;
 
+		// The panel has no heading — the tab button above names the section,
+		// so the h3 that used to sit here was removed along with its styles.
+
 		&__body {
 			font: 600 14px/1.5 var(--wp--preset--font-family--poppins, "Poppins", sans-serif);
 			color: var(--page-contrast);
-			white-space: pre-wrap;
+
+			// The body is HTML now (paragraphs, breaks and lists from
+			// wpautop / the WooCommerce short description), so normal
+			// white-space handling applies and the block tags carry the
+			// spacing rather than preserved newlines.
+			> :first-child {
+				margin-top: 0;
+			}
+
+			> :last-child {
+				margin-bottom: 0;
+			}
+
+			p {
+				margin: 0 0 1em;
+			}
+
+			ul,
+			ol {
+				margin: 0 0 1em;
+				padding-left: 1.25em;
+			}
+
+			li {
+				margin: 0 0 0.25em;
+			}
+
+			h3,
+			h4 {
+				margin: 0 0 0.5em;
+			}
+
+			// Links (e.g. the CoA PDF) take the body's flavor colour
+			// rather than the global green link colour; the underline is
+			// what marks them as links.
+			a {
+				color: inherit;
+				text-decoration: underline;
+				text-underline-offset: 0.15em;
+			}
+		}
+	}
+
+	// The FDA panel's structure lives with the product-nutrition-facts block
+	// (`.yb-nutrition-facts`), which this shares. Only the hero-specific bits
+	// belong here: the flavor colour, and hiding the table off-tab.
+	&__nfTable {
+		color: var(--page-contrast);
+
+		// `hidden` is toggled by the tab binding. Tables carry
+		// `display: table` from the UA sheet, which outranks the attribute's
+		// `display: none`, so it has to be restated.
+		&[hidden] {
+			display: none;
 		}
 	}
 
@@ -383,6 +522,22 @@
 		}
 	}
 
+	// Badge pill on its own row above the script wordmark, left-aligned,
+	// in the wordmark's color. It's a flex item of __purchase, so the
+	// column gap spaces it from the row above. The script's ascenders and
+	// their --page-bg halo rise above the wordmark's box, so the bottom
+	// margin clears them and z-index keeps the pill on top of the wordmark
+	// (z-index 1). The left inset keeps the pill off the viewport edge and
+	// lines it up with the cards in the section below.
+	&__badge.product-badge {
+		--product-badge-color: var(--page-contrast, var(--wp--preset--color--primary, #427360));
+		position: relative;
+		z-index: 2;
+		align-self: flex-start;
+		margin: 0 0 24px 8px;
+		text-align: left;
+	}
+
 	&__stars {
 		display: flex;
 		align-items: center;
@@ -496,60 +651,14 @@
 		}
 
 		&.is-out-of-stock {
-			background: var(--wp--preset--color--black, #000);
+			background: #dcdcdc;
+			color: #595959;
 			cursor: not-allowed;
-			opacity: 0.6;
 			text-transform: uppercase;
 
 			&:hover {
 				filter: none;
 			}
 		}
-	}
-}
-
-// 3D can picker (drink lines). The three.js canvas fills the same 300×500
-// hero slot the product photo uses, so the surrounding layout is unchanged.
-// The photo stays in the DOM as the fallback: hidden while the can loads,
-// shown again if WebGL is unavailable or the bundle is slow to arrive.
-.yb-single-product--can3d {
-	.yb-single-product__heroImage {
-		position: relative;
-
-		img {
-			opacity: 0;
-			transition: opacity 0.4s ease;
-		}
-	}
-
-	// Set by assets/index.js while the photo should show instead.
-	&.is-can3d-poster .yb-single-product__heroImage img {
-		opacity: 1;
-	}
-}
-
-.yb-single-product__canCanvas {
-	// Renders larger than the hero box so the can's shadow isn't clipped at the
-	// box edge: 25% extra each side, 10% above, 30% below. Keep in step with
-	// CANVAS_SCALE in assets/can-3d/can-scene.js, which fits the can to the
-	// box (not the canvas) so it stays the same size on screen.
-	position: absolute;
-	top: -10%;
-	left: -25%;
-	display: block;
-	width: 150%;
-	height: 140%;
-	z-index: 0;
-	outline: none;
-	cursor: grab;
-	opacity: 0;
-	transition: opacity 0.4s ease;
-
-	&:active {
-		cursor: grabbing;
-	}
-
-	.is-can3d-ready & {
-		opacity: 1;
 	}
 }
