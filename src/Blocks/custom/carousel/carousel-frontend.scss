@@ -98,13 +98,27 @@
 		grid-area: images;
 	}
 
+	// Fade effect: every slide is stacked in the same spot and inactive ones are
+	// only made transparent (opacity: 0), so the last slide sits on top and
+	// swallows clicks meant for the visible one (e.g. homepage slide 1 "Shop
+	// Beverages" opening the Gummies link). Swiper's own effect-fade CSS fixes
+	// this for `.swiper-slide`, but our slides use `js-block-carousel-item`, so
+	// mirror that rule here: only the active slide receives pointer events.
+	&.swiper-fade > .swiper-wrapper > .js-block-carousel-item {
+		pointer-events: none;
+
+		&.swiper-slide-active {
+			pointer-events: auto;
+		}
+	}
+
 	// Prevent the on-load "jump" (layout shift) before Swiper initializes.
 	// Swiper adds `.swiper-initialized` (and the `swiper-slide` sizing class on
 	// each item) only once its JS boots. Until then the items lay out in normal
 	// flow, so the carousel renders at a different height and collapses when JS
 	// runs — shoving everything below it upward. Force the un-initialized state
 	// to render exactly like the first active slide so init changes nothing.
-	&.js-carousel:not(.swiper-initialized) > .swiper-wrapper {
+	&.js-carousel:not(.swiper-initialized)[data-show-items='1'] > .swiper-wrapper {
 		display: block;
 
 		> .block-carousel-item {
@@ -113,6 +127,17 @@
 			&:not(:first-child) {
 				display: none;
 			}
+		}
+	}
+
+	// Multi-slide carousels: lay the first slides out at their final width until Swiper boots.
+	&.js-carousel:not(.swiper-initialized):not([data-show-items='1']) > .swiper-wrapper {
+		display: flex;
+		gap: var(--carousel-space-between, 0);
+		overflow: hidden;
+
+		> .block-carousel-item {
+			flex: 0 0 calc((100% - (var(--carousel-show-items, 1) - 1) * var(--carousel-space-between, 0px)) / var(--carousel-show-items, 1));
 		}
 	}
 }

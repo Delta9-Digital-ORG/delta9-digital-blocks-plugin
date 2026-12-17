@@ -39,7 +39,12 @@ $explicit_ids = $attributes['singleProductExplicitIds'] ?? [];
 // SingleProductData so the editor-preview REST route
 // (SingleProductPreviewRoute) returns the exact same shape. Keys mirror
 // the fixture shape from _mockups/single-product/app.js.
-$state = \Delta9DigitalBlocksPlugin\SingleProduct\SingleProductData::getState( $product, $explicit_ids );
+// Which copy fills the Description tab: the plain-text custom description
+// field (default) or WooCommerce's native short description. Set per block
+// instance from the editor sidebar.
+$description_source = $attributes['singleProductDescriptionSource'] ?? 'description';
+
+$state = \Delta9DigitalBlocksPlugin\SingleProduct\SingleProductData::getState( $product, $explicit_ids, $description_source );
 
 if ( ! $state ) {
 	return;
@@ -111,6 +116,31 @@ $initial_style = sprintf(
 	esc_attr( $active['nameColor'] ?: '#117571' )
 );
 
+// Whether a hex color is too pale to pair with white: Rec. 709 luma above ~70%.
+// Null for anything that isn't a #rgb / #rrggbb hex.
+//
+// Closures rather than named functions: this template is included once per
+// block instance, and a named declaration would fatal on the second render.
+$yb_is_pale = static function ( $color ) {
+	$hex = ltrim( (string) $color, '#' );
+
+	if ( 3 === strlen( $hex ) ) {
+		$hex = $hex[0] . $hex[0] . $hex[1] . $hex[1] . $hex[2] . $hex[2];
+	}
+
+	if ( 6 !== strlen( $hex ) || ! ctype_xdigit( $hex ) ) {
+		return null;
+	}
+
+	$luma = (
+		0.2126 * hexdec( substr( $hex, 0, 2 ) )
+		+ 0.7152 * hexdec( substr( $hex, 2, 2 ) )
+		+ 0.0722 * hexdec( substr( $hex, 4, 2 ) )
+	) / 255;
+
+	return $luma > 0.7;
+};
+
 // Picks the color a flavor card's label is printed in.
 //
 // The label sits on white, and some flavors pair a deep card background with a
@@ -118,32 +148,18 @@ $initial_style = sprintf(
 // Those read fine on the can but wash out completely on the white label, so for
 // them the card background — the saturated half of the same brand pair — is
 // used instead. The brand hexes stay untouched in product meta either way.
-//
-// A closure rather than a named function: this template is included once per
-// block instance, and a named declaration would fatal on the second render.
-$yb_label_color = static function ( $name_color, $card_bg ) {
-	$hex = ltrim( (string) $name_color, '#' );
-
-	if ( 3 === strlen( $hex ) ) {
-		$hex = $hex[0] . $hex[0] . $hex[1] . $hex[1] . $hex[2] . $hex[2];
-	}
-
-	if ( 6 !== strlen( $hex ) ) {
-		return $name_color;
-	}
-
-	// Rec. 709 luma. Above ~70% the color stops reading against white.
-	$luma = (
-		0.2126 * hexdec( substr( $hex, 0, 2 ) )
-		+ 0.7152 * hexdec( substr( $hex, 2, 2 ) )
-		+ 0.0722 * hexdec( substr( $hex, 4, 2 ) )
-	) / 255;
-
-	if ( $luma <= 0.7 ) {
+$yb_label_color = static function ( $name_color, $card_bg ) use ( $yb_is_pale ) {
+	if ( true !== $yb_is_pale( $name_color ) ) {
 		return $name_color;
 	}
 
 	return $card_bg ?: $name_color;
+};
+
+// Mood term name as printed on the can: "Daytime" → "Day time" (the band
+// uppercases it). Any other "…time" term gets the same split.
+$yb_mood_label = static function ( $mood ) {
+	return preg_replace( '/(?<=\S)(time)$/i', ' $1', (string) $mood );
 };
 
 ?>
@@ -159,18 +175,43 @@ $yb_label_color = static function ( $name_color, $card_bg ) {
 
 	<div class="yb-single-product__hero">
 
-		<div class="yb-single-product__flavors">
-			<?php foreach ( $flavors as $flavor ) : ?>
+		<?php // The product group (top-level category slug) lets the styles tell cans from pouches. ?>
+		<div class="yb-single-product__flavors" data-product-group="<?php echo esc_attr( $state['group'] ?? '' ); ?>">
+			<?php
+			foreach ( $flavors as $flavor ) :
+				// Sold-out flavors stay visible but can't be picked: struck name,
+				// faded, disabled, no click directive. Flavor cards carry no
+				// status badges; the only band is the mood (Day/Night/Any Time).
+				$yb_sold_out   = empty( $flavor['inStock'] );
+				$yb_card_class = trim(
+					( $flavor['id'] === $active['id'] ? 'is-active ' : '' ) .
+					( $yb_sold_out ? 'is-sold-out' : '' )
+				);
+				$yb_name_color = $yb_label_color( $flavor['nameColor'] ?: '#117571', $flavor['cardBg'] );
+				// The mood band continues the card background under the can. White
+				// text where that background is deep enough; on a pale one (Kiwi
+				// Strawberry's peach, Jasmine Lemon's cream) the flavor-name color,
+				// the same pairing the can artwork prints.
+				$yb_mood_ink = $yb_is_pale( $flavor['cardBg'] ?: '#ccc' ) ? $yb_name_color : '';
+				?>
 				<button
 					type="button"
-					class="yb-single-product__flavorCard <?php echo $flavor['id'] === $active['id'] ? 'is-active' : ''; ?>"
+					class="yb-single-product__flavorCard <?php echo esc_attr( $yb_card_class ); ?>"
 					data-wp-context='<?php echo esc_attr( wp_json_encode( [ 'id' => $flavor['id'] ] ) ); ?>'
-					data-wp-on--click="actions.selectFlavor"
-					style="--flavor-bg: <?php echo esc_attr( $flavor['cardBg'] ?: '#ccc' ); ?>; --flavor-name: <?php echo esc_attr( $yb_label_color( $flavor['nameColor'] ?: '#117571', $flavor['cardBg'] ) ); ?>;"
+					<?php if ( $yb_sold_out ) : ?>
+						disabled
+						aria-disabled="true"
+					<?php else : ?>
+						data-wp-on--click="actions.selectFlavor"
+					<?php endif; ?>
+					style="--flavor-bg: <?php echo esc_attr( $flavor['cardBg'] ?: '#ccc' ); ?>; --flavor-name: <?php echo esc_attr( $yb_name_color ); ?>;<?php echo $yb_mood_ink ? ' --mood-ink: ' . esc_attr( $yb_mood_ink ) . ';' : ''; ?>"
 				>
 					<div class="yb-single-product__flavorCard__image">
 						<img src="<?php echo esc_url( $flavor['cardImage'] ); ?>" alt="" />
 					</div>
+					<?php if ( ! empty( $flavor['mood'] ) ) : ?>
+						<span class="yb-single-product__flavorCard__mood"><?php echo esc_html( $yb_mood_label( $flavor['mood'] ) ); ?></span>
+					<?php endif; ?>
 					<span class="yb-single-product__flavorCard__label">
 						<?php echo esc_html( $flavor['cardLabel'] ); ?>
 					</span>
@@ -198,35 +239,41 @@ $yb_label_color = static function ( $name_color, $card_bg ) {
 
 				<button
 					type="button"
-					data-wp-context='<?php echo esc_attr( wp_json_encode( [ 'tab' => 'cannafacts' ] ) ); ?>'
+					data-wp-context='<?php echo esc_attr( wp_json_encode( [ 'tab' => 'benefits' ] ) ); ?>'
 					data-wp-on--click="actions.selectTab"
-				><?php esc_html_e( 'Nutritional facts', 'delta9-digital-blocks-plugin' ); ?></button>
+				><?php esc_html_e( 'The Experience', 'delta9-digital-blocks-plugin' ); ?></button>
 
 				<button
 					type="button"
-					data-wp-context='<?php echo esc_attr( wp_json_encode( [ 'tab' => 'benefits' ] ) ); ?>'
+					data-wp-context='<?php echo esc_attr( wp_json_encode( [ 'tab' => 'cannafacts' ] ) ); ?>'
 					data-wp-on--click="actions.selectTab"
-				><?php esc_html_e( 'Benefits', 'delta9-digital-blocks-plugin' ); ?></button>
+				><?php esc_html_e( 'Nutritional facts', 'delta9-digital-blocks-plugin' ); ?></button>
 			</div>
 
 			<div class="yb-single-product__panelCard">
 				<?php
 				// No heading in the panel — the tab button above already names
-				// the section. The description's opening line used to be split
-				// out into that heading, so it is printed here with the rest of
-				// the copy; dropping the heading without this would lose it.
+				// the section. Each tab's body is rendered on the server as
+				// HTML (so its paragraphs, line breaks and lists survive —
+				// data-wp-text used to flatten them to a run-on block) and is
+				// shown or hidden by a `hidden` binding, the same pattern the
+				// nutrition table below uses. Picking a flavor navigates to that
+				// product's own page, so the copy is fixed for the life of the
+				// page; only the tab toggle needs the Interactivity API.
 				?>
-				<div class="yb-single-product__panelCard__body" data-wp-text="state.panelBody"><?php echo esc_html( (string) $active['description'] ); ?></div>
+				<div
+					class="yb-single-product__panelCard__body"
+					data-wp-bind--hidden="state.descriptionHidden"
+				><?php echo wp_kses_post( (string) $active['description'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped — wp_kses_post sanitises. ?></div>
+
+				<div
+					class="yb-single-product__panelCard__body"
+					data-wp-bind--hidden="state.benefitsHidden"
+					hidden
+				><?php echo wp_kses_post( (string) $active['benefits'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped — wp_kses_post sanitises. ?></div>
+
 				<?php
-				// The FDA panel is real markup, not part of the panel body:
-				// that body is bound with data-wp-text, which writes
-				// textContent, so any table markup folded into the string
-				// would render as escaped source. Only the tab toggle needs
-				// the Interactivity API here — picking a flavor navigates to
-				// that product's own page, so the active flavor (and this
-				// table) is fixed for the life of the page and can be
-				// rendered entirely on the server.
-				//
+				// The FDA panel is real markup, not part of the panel body.
 				// Same renderer as the description row's nutrition card, so
 				// the two copies of this grid can't drift apart.
 				echo \Delta9DigitalBlocksPlugin\SingleProduct\NutritionFactsTable::render(
@@ -305,6 +352,11 @@ $yb_label_color = static function ( $name_color, $card_bg ) {
 			<div class="yb-single-product__buyCard">
 			<div class="yb-single-product__buyTop">
 				<div>
+					<?php
+					// No reviews yet → no rating line. "(0 stars) • 0 reviews"
+					// reads as a bad score rather than an empty one.
+					if ( ! empty( $active['reviewCount'] ) ) :
+						?>
 					<div class="yb-single-product__stars">
 						<span>
 							<?php
@@ -317,6 +369,7 @@ $yb_label_color = static function ( $name_color, $card_bg ) {
 							?>
 						</span>
 					</div>
+					<?php endif; ?>
 					<h2 data-wp-text="state.activeFlavor.name"><?php echo esc_html( $active['name'] ); ?></h2>
 				</div>
 				<div class="yb-single-product__price">
@@ -326,7 +379,15 @@ $yb_label_color = static function ( $name_color, $card_bg ) {
 					<?php endif; ?>
 				</div>
 			</div>
-			<?php $has_packs = ! empty( $active['packOptions'] ); ?>
+			<?php
+			$has_packs   = ! empty( $active['packOptions'] );
+			// A sold-out product keeps its page but can't be bought: no pack
+			// picker or quantity, and the add-to-cart button is disabled.
+			$is_sold_out = empty( $active['inStock'] );
+			if ( $is_sold_out ) {
+				$has_packs = false;
+			}
+			?>
 			<div class="yb-single-product__sizePickerWrap" style="<?php echo $has_packs ? '' : 'display:none;'; ?>">
 				<select
 					class="yb-single-product__sizePicker"
@@ -341,6 +402,9 @@ $yb_label_color = static function ( $name_color, $card_bg ) {
 				</select>
 			</div>
 			<div class="yb-single-product__buyBottom">
+				<?php if ( $is_sold_out ) : ?>
+				<button type="button" class="yb-single-product__addToCart is-out-of-stock" disabled><?php echo esc_html( \Delta9DigitalBlocksPlugin\OutOfStock\OutOfStock::getLabel( (int) $active['id'] ) ); ?></button>
+				<?php else : ?>
 				<div class="yb-single-product__qty">
 					<button type="button" data-wp-on--click="actions.decrementQty" aria-label="<?php esc_attr_e( 'Decrease quantity', 'delta9-digital-blocks-plugin' ); ?>">−</button>
 					<input
@@ -356,9 +420,24 @@ $yb_label_color = static function ( $name_color, $card_bg ) {
 					<button type="button" data-wp-on--click="actions.incrementQty" aria-label="<?php esc_attr_e( 'Increase quantity', 'delta9-digital-blocks-plugin' ); ?>">+</button>
 				</div>
 				<button type="button" class="yb-single-product__addToCart" data-wp-on--click="actions.addToCart"><?php esc_html_e( 'Add To Cart', 'delta9-digital-blocks-plugin' ); ?></button>
+				<?php endif; ?>
 			</div>
 		</div>
 		</div><!-- /.yb-single-product__purchaseTop -->
+
+		<?php
+		// Same pill as the product grids, left-aligned above the script
+		// wordmark. Bound to the active flavor so it swaps (or hides) with the
+		// flavor picker; see state.heroBadge*. Text color follows the wordmark.
+		$hero_badge = $active['badge'] ?? null;
+		?>
+		<span
+			class="product-badge yb-single-product__badge"
+			data-wp-bind--data-badge="state.heroBadgeSlug"
+			data-wp-bind--hidden="!state.heroBadgeLabel"
+			data-badge="<?php echo esc_attr( $hero_badge['slug'] ?? '' ); ?>"
+			<?php echo $hero_badge ? '' : 'hidden'; ?>
+		><span class="product-badge__label" data-wp-text="state.heroBadgeLabel"><?php echo esc_html( $hero_badge['label'] ?? '' ); ?></span></span>
 
 		<div class="yb-single-product__wordmark" data-wp-text="state.wordmarkName"><?php
 			// Matches the `wordmarkName` getter below so the server paint and
@@ -453,6 +532,15 @@ const { state } = store( 'delta9/singleProduct', {
 		get activeFlavor() {
 			return state.flavors.find( ( f ) => f.id === state.activeId );
 		},
+		// Hero badge follows the active flavor. Optional chaining, not a
+		// logical-and chain: wptexturize entity-encodes that inside this
+		// inline script.
+		get heroBadgeSlug() {
+			return state.activeFlavor?.badge?.slug || '';
+		},
+		get heroBadgeLabel() {
+			return state.activeFlavor?.badge?.label || '';
+		},
 		get activePack() {
 			const f = state.activeFlavor;
 			if ( ! f || ! f.packOptions || f.packOptions.length === 0 ) return null;
@@ -491,18 +579,15 @@ const { state } = store( 'delta9/singleProduct', {
 			const idx = ( typeof ctx?.slotIndex === 'number' ) ? ctx.slotIndex : 0;
 			return ( f?.gallery?.[ idx ] ) ? f.gallery[ idx ].alt : '';
 		},
-		// The panel has no heading — the tab button names the section. The
-		// description is printed whole rather than having its opening line
-		// lifted into a heading, which is where that line used to go.
-		get panelBody() {
-			const f = state.activeFlavor;
-			if ( ! f ) return '';
-			if ( state.tab === 'description' ) return f.description || '';
-			// Nothing for the nutrition tab: that panel is the FDA table
-			// below, and the serving-size copy that used to sit above it is
-			// already printed in the description row's nutrition card.
-			if ( state.tab === 'benefits' ) return f.benefits || '';
-			return '';
+		// The Description and Benefits tabs are each a server-rendered HTML
+		// block in the panel, shown or hidden by these bindings (same pattern
+		// as the nutrition table), so the copy keeps its paragraphs, line
+		// breaks and lists instead of being re-written as plain text.
+		get descriptionHidden() {
+			return state.tab !== 'description';
+		},
+		get benefitsHidden() {
+			return state.tab !== 'benefits';
 		},
 		// Drives the `hidden` attribute on the server-rendered nutrition
 		// panel, which only belongs to the "Nutritional facts" tab. Phrased
@@ -520,6 +605,11 @@ const { state } = store( 'delta9/singleProduct', {
 			// in sync across the page.
 			const { id } = getContext();
 			const f = state.flavors.find( ( x ) => x.id === id );
+			// Out-of-stock cards render disabled with no click directive;
+			// this guard is a backstop so they can never be picked.
+			if ( f?.inStock === false ) {
+				return;
+			}
 			if ( f?.permalink ) {
 				window.location.href = f.permalink;
 			}

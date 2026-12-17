@@ -1,0 +1,60 @@
+// Product badge: a white pill above the product title, text in the
+// product's color. Printed into core/post-title on cards by ProductBadges
+// (--product-badge-color = the darker of the package pair) and above the
+// name in the single-product block (--product-badge-color = --name-color).
+// data-badge carries the slug for any per-badge override.
+
+.product-badge {
+	display: block;
+	// 5px higher than its natural spot in the title block, in flow: the
+	// negative top margin lifts the pill and the bottom margin grows by the
+	// same amount so the title doesn't move.
+	margin-top: -5px;
+	margin-bottom: calc(0.5rem + 5px);
+	line-height: 1;
+	text-align: center;
+
+	&[hidden] {
+		display: none;
+	}
+
+	// inline-block: a struck-through heading's line doesn't reach atomic inlines.
+	&__label {
+		display: inline-block;
+		padding: 0.45rem 1.1rem;
+		border-radius: 100rem;
+		background-color: var(--wp--preset--color--white, #fff);
+		color: var(--product-badge-color, var(--wp--preset--color--black, #000));
+		font: 700 0.875rem/1 var(--wp--preset--font-family--poppins, "Poppins", sans-serif);
+		letter-spacing: 0.08em;
+		text-decoration: none;
+		text-transform: uppercase;
+		white-space: nowrap;
+	}
+}
+
+// Sold out (not Coming Soon): the product title is struck through.
+.wp-block-post-title.is-sold-out,
+.wp-block-post-title.is-sold-out a {
+	text-decoration: line-through;
+	text-decoration-thickness: 0.08em;
+}
+
+// Card quantity stepper and add-to-cart button for a sold-out product (see
+// the product-count and product-count-button components).
+.product-count.is-out-of-stock {
+	visibility: hidden;
+}
+
+// Grayed out, not faded: solid fill so the label stays readable.
+.block-product-count-button .block-product-count-button__btn.is-out-of-stock {
+	border-color: #dcdcdc;
+	background-color: #dcdcdc;
+	color: #595959;
+	cursor: not-allowed;
+	opacity: 1;
+
+	span {
+		color: inherit;
+	}
+}
