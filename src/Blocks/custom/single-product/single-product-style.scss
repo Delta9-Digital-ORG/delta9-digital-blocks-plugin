@@ -521,20 +521,29 @@
 				padding: 6px 14px;
 			}
 
+			// Keep the three stats on one row: a gummy's "2.5g / 10g" is
+			// wider than a drink's "0g / 0g" and wrapped CALORIES to a second
+			// line at 375px.
 			&__stats {
-				gap: 8px 18px;
+				flex-wrap: nowrap;
+				gap: 8px 12px;
+			}
+
+			&__stat {
+				min-width: 0;
 			}
 
 			&__statValue {
-				font-size: 44px;
+				font-size: 38px;
 
 				small {
-					font-size: 14px;
+					font-size: 13px;
 				}
 			}
 
 			&__statLabel {
-				font-size: 14px;
+				font-size: 12px;
+				letter-spacing: 0.5px;
 			}
 		}
 	}
