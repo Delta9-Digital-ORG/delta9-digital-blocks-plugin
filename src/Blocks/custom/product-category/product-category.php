@@ -95,20 +95,18 @@ foreach ($rows as $row) {
 		</svg>
 		<?php
 	} elseif ($productCategoryDisplayIcon) {
-		// Icon read from disk, not over HTTP. An item with no icon yet still
-		// prints its name.
-		$iconPath = $row['iconId'] ? (string) get_attached_file($row['iconId']) : '';
-		$icon = '';
+		// Icon read from disk, not over HTTP, and scoped to its attachment so
+		// one icon's <style> cannot restyle another on the same page. An item
+		// with no icon yet still prints its name.
+		$icon = ProductFacts::inlineIcon((int) $row['iconId']);
 
-		if ($iconPath !== '' && strtolower((string) pathinfo($iconPath, PATHINFO_EXTENSION)) === 'svg' && is_readable($iconPath)) {
-			$icon = (string) file_get_contents($iconPath); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local file.
-			$icon = (string) preg_replace('/<\?xml[^>]*\?>/', '', $icon);
-			$icon = (string) preg_replace('/<svg/', '<svg height="100" width="100"', $icon, 1);
-		} elseif ($row['iconId']) {
+		if ($icon === '' && $row['iconId']) {
 			$icon = wp_get_attachment_image($row['iconId'], 'thumbnail', false, ['width' => 100, 'height' => 100]);
 		}
 
-		echo '<div class="product-category-container product-category-icon-container">';
+		$itemClass = !empty($row['slug']) ? ' product-category-icon-container--' . sanitize_html_class($row['slug']) : '';
+
+		echo '<div class="product-category-container product-category-icon-container' . esc_attr($itemClass) . '">';
 			echo $icon; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- SVG uploaded through Safe SVG, or core image markup.
 			echo '<div class="product-category-name">' . esc_html($row['name']) . '</div>';
 		echo '</div>';

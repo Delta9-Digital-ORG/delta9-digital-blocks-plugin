@@ -158,7 +158,7 @@ final class ProductFacts
 			return [];
 		}
 
-		// Dragged order first (moods and strengths), then by name.
+		// Dragged order first (moods, strengths, claims), then by name.
 		\usort($terms, static function (WP_Term $a, WP_Term $b): int {
 			$order = (int) \get_term_meta($a->term_id, self::TERM_ORDER, true) <=> (int) \get_term_meta($b->term_id, self::TERM_ORDER, true);
 
@@ -449,13 +449,14 @@ final class ProductFacts
 	}
 
 	/**
-	 * Claims icons for a product: its ticked claims, then any claim one of
+	 * Claims icons for a product: its ticked claims plus any claim one of
 	 * its ingredients adds (Reishi adds "Functional Mushroom"). The second
-	 * kind is worked out, never ticked.
+	 * kind is worked out, never ticked. Both are listed in the order dragged
+	 * on Products -> Claims.
 	 *
 	 * @param int $productId Product post ID.
 	 *
-	 * @return array<int, array{name: string, iconId: int, children: string[]}>
+	 * @return array<int, array{name: string, iconId: int, children: string[], slug: string}>
 	 */
 	public static function claims(int $productId): array
 	{
@@ -474,13 +475,74 @@ final class ProductFacts
 			}
 		}
 
+		// One order for both kinds: the order dragged on Products -> Claims.
+		\usort($claims, static function (WP_Term $a, WP_Term $b): int {
+			$order = (int) \get_term_meta($a->term_id, self::TERM_ORDER, true) <=> (int) \get_term_meta($b->term_id, self::TERM_ORDER, true);
+
+			return $order ?: \strcasecmp($a->name, $b->name);
+		});
+
 		$rows = [];
 
 		foreach ($claims as $term) {
-			$rows[] = self::row($term->name, [], (int) \get_term_meta($term->term_id, self::TERM_ICON, true));
+			// The slug lets a theme style one claim, e.g. hide the name under an
+			// icon that already spells it out.
+			$rows[] = self::row($term->name, [], (int) \get_term_meta($term->term_id, self::TERM_ICON, true)) + ['slug' => $term->slug];
 		}
 
 		return $rows;
+	}
+
+	/**
+	 * Read an SVG icon for inline output, scoped to its attachment.
+	 *
+	 * Icons are printed inline, and design-tool exports carry a <style> block
+	 * with generic names (.cls-1). Inline, those rules apply to the whole page,
+	 * so one icon can recolour or hide another. Every class and id in the file
+	 * gets an "i{attachment id}-" prefix, in the markup and in the style rules.
+	 *
+	 * @param int $attachmentId Attachment ID of an SVG upload.
+	 * @param int $size Width and height to print.
+	 *
+	 * @return string SVG markup, or '' if the attachment is not a readable SVG.
+	 */
+	public static function inlineIcon(int $attachmentId, int $size = 100): string
+	{
+		$path = $attachmentId ? (string) \get_attached_file($attachmentId) : '';
+
+		if ($path === '' || \strtolower((string) \pathinfo($path, \PATHINFO_EXTENSION)) !== 'svg' || !\is_readable($path)) {
+			return '';
+		}
+
+		$svg = (string) \file_get_contents($path); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local file.
+		$svg = (string) \preg_replace('/<\?xml[^>]*\?>/', '', $svg);
+		$prefix = 'i' . $attachmentId . '-';
+
+		// class="a b" and id="x" in the markup.
+		$svg = (string) \preg_replace_callback(
+			'/\s(class|id)="([^"]*)"/',
+			static function (array $m) use ($prefix): string {
+				$names = \preg_split('/\s+/', \trim($m[2])) ?: [];
+				return ' ' . $m[1] . '="' . \implode(' ', \array_map(static fn(string $n): string => $prefix . $n, \array_filter($names))) . '"';
+			},
+			$svg
+		);
+
+		// .name and #name selectors inside <style>.
+		$svg = (string) \preg_replace_callback(
+			'/<style([^>]*)>(.*?)<\/style>/s',
+			static function (array $m) use ($prefix): string {
+				$css = (string) \preg_replace('/([.#])(-?[A-Za-z_][\w-]*)(?=[^{}]*\{)/', '$1' . $prefix . '$2', $m[2]);
+				return '<style' . $m[1] . '>' . $css . '</style>';
+			},
+			$svg
+		);
+
+		// url(#x) and href="#x" references.
+		$svg = (string) \preg_replace('/url\(#([\w-]+)\)/', 'url(#' . $prefix . '$1)', $svg);
+		$svg = (string) \preg_replace('/(href)="#([\w-]+)"/', '$1="#' . $prefix . '$2"', $svg);
+
+		return (string) \preg_replace('/<svg/', '<svg height="' . $size . '" width="' . $size . '"', $svg, 1);
 	}
 
 	/**

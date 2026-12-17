@@ -43,6 +43,12 @@ $rows = $productID ? ProductFacts::rows($productID, (string) $productCategoryLis
 echo '<div class="' . esc_attr($blockClass) . ' product-category-list-custom-container">';
 
 foreach ($rows as $row) {
+	// An ingredient with no benefit lines would print a bare heading. It is
+	// still named in Other Ingredients and on the card, so skip it here.
+	if ($productCategoryListSlug === 'ingredients' && empty($row['children'])) {
+		continue;
+	}
+
 	if ($productCategoryListFormat === 'List') {
 		echo '<div class="product-category-list-custom-list">';
 		echo '<span class="product-category-list-custom-category">' . esc_html($row['name']) . '</span>';

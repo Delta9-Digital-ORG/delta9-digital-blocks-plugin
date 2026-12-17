@@ -63,6 +63,9 @@ class ProductData implements ServiceInterface
 		// A ticked feeling brings its mood with it.
 		\add_action('set_object_terms', [$this, 'addParentMoods'], 10, 4);
 
+		// Products -> Duplicate copies categories and tags only.
+		\add_action('woocommerce_product_duplicate', [$this, 'copyTerms'], 10, 2);
+
 		// Moods and strengths can be dragged into order on their term screens
 		// (WooCommerce's own term ordering). Menus and card chips follow it.
 		\add_filter('woocommerce_sortable_taxonomies', [$this, 'sortableTaxonomies']);
@@ -103,11 +106,11 @@ class ProductData implements ServiceInterface
 	 */
 	public function sortableTaxonomies(array $taxonomies): array
 	{
-		return \array_values(\array_unique(\array_merge($taxonomies, [ProductFacts::TAX_MOOD, ProductFacts::TAX_CANNABINOID])));
+		return \array_values(\array_unique(\array_merge($taxonomies, [ProductFacts::TAX_MOOD, ProductFacts::TAX_CANNABINOID, ProductFacts::TAX_CLAIM])));
 	}
 
 	/**
-	 * List moods and strengths in their dragged order wherever a list asks
+	 * List moods, strengths and claims in their dragged order wherever a list asks
 	 * for plain alphabetical order (menus, the editor panel).
 	 *
 	 * Runs just before WooCommerce's own handler on the same hook, which
@@ -125,7 +128,7 @@ class ProductData implements ServiceInterface
 
 		if (
 			\count($taxonomies) === 1
-			&& \in_array($taxonomies[0], [ProductFacts::TAX_MOOD, ProductFacts::TAX_CANNABINOID], true)
+			&& \in_array($taxonomies[0], [ProductFacts::TAX_MOOD, ProductFacts::TAX_CANNABINOID, ProductFacts::TAX_CLAIM], true)
 			&& ($args['orderby'] ?? '') === 'name'
 			&& ($args['fields'] ?? '') !== 'count'
 			&& \function_exists('wc_change_pre_get_terms')
@@ -811,6 +814,37 @@ JS;
 		}
 
 		self::withParentMoods((int) $objectId);
+	}
+
+	/**
+	 * Give a duplicated product the original's moods, strengths, ingredients
+	 * and claims.
+	 *
+	 * WooCommerce's Duplicate copies every field but, of the taxonomies, only
+	 * categories and tags; without this the copy has no moods, no ingredient
+	 * list and no claim icons. Badges are left off on purpose: a new product
+	 * should not start out as "#1 Best Seller".
+	 *
+	 * @param \WC_Product $duplicate The new draft.
+	 * @param \WC_Product $product The product it was copied from.
+	 *
+	 * @return void
+	 */
+	public function copyTerms($duplicate, $product): void
+	{
+		if (!$duplicate instanceof \WC_Product || !$product instanceof \WC_Product) {
+			return;
+		}
+
+		$taxonomies = [ProductFacts::TAX_MOOD, ProductFacts::TAX_CANNABINOID, ProductFacts::TAX_INGREDIENT, ProductFacts::TAX_CLAIM];
+
+		foreach ($taxonomies as $taxonomy) {
+			$termIds = \wp_get_object_terms($product->get_id(), $taxonomy, ['fields' => 'ids']);
+
+			if (\is_array($termIds) && !empty($termIds)) {
+				\wp_set_object_terms($duplicate->get_id(), \array_map('intval', $termIds), $taxonomy);
+			}
+		}
 	}
 
 	/**
