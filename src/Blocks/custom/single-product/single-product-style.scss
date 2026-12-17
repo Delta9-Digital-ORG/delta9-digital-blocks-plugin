@@ -413,15 +413,39 @@
 
 		// Pills come from the product-ingredients block template (same
 		// selection as the card hover); only their look is restated here.
+		// Two pills per row: a 2-column grid, each column as wide as its
+		// widest pill, pills stretched to the column so the rows line up.
+		// An odd last pill spans both columns and sits centered.
 		&__benefits {
-			display: flex;
-			flex-wrap: wrap;
+			display: grid;
+			// minmax(0, …) lets the columns shrink on narrow screens, where a
+			// long pill ("Supports Mental Clarity") then wraps to two lines
+			// instead of running past the card.
+			grid-template-columns: repeat(2, minmax(0, max-content));
 			justify-content: center;
 			gap: 10px 12px;
-			max-width: 420px;
+			width: 100%;
 
+			// Same-height pills per row: the block's reverse-order rule
+			// centers the pill vertically, which leaves a short pill beside a
+			// wrapped one; stretch it to the row instead.
 			.product-ingredients-container {
 				display: flex;
+				align-items: stretch;
+				min-width: 0;
+
+				> span {
+					flex: 1;
+					min-width: 0;
+					justify-content: center;
+					align-items: center;
+					text-align: center;
+				}
+
+				&:last-child:nth-child(odd) {
+					grid-column: 1 / -1;
+					justify-self: center;
+				}
 			}
 
 			// Doubled class: the block's own `.product-ingredients-format-border
@@ -485,6 +509,11 @@
 
 			&__dosages li {
 				font-size: 26px;
+			}
+
+			// One pill per row on phones, all as wide as the widest.
+			&__benefits {
+				grid-template-columns: minmax(0, max-content);
 			}
 
 			&__benefits .product-ingredients-container .product-ingredients-name {
