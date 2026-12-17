@@ -15,15 +15,47 @@ import { fixtureFlavors } from './single-product-fixtures';
 // In template context (Site Editor edits one template for ALL products, so
 // there is no current product ID) it falls back to bundled fixtures.
 //
-// Flavor cards, pack picker, and the qty stepper are wired to local
+// Flavor cards, tabs, pack picker, and the qty stepper are wired to local
 // React state so authors can preview the per-flavor color theming.
+
+// Same test as $yb_is_pale in single-product.php: Rec. 709 luma above ~70%
+// is too pale to pair with white.
+const isPale = (color) => {
+	let hex = String(color || '').replace('#', '');
+	if (hex.length === 3) {
+		hex = hex.split('').map((c) => c + c).join('');
+	}
+	if (!/^[0-9a-f]{6}$/i.test(hex)) {
+		return false;
+	}
+	const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
+	return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 > 0.7;
+};
+
+// Mood band text: white, or on a pale card background the readable name color.
+const moodInk = (f) => {
+	if (!isPale(f.cardBg || '#ccc')) {
+		return undefined;
+	}
+	const name = f.nameColor || '#117571';
+	return isPale(name) ? f.cardBg : name;
+};
+
+const TABS = [
+	{ key: 'description', label: __('Description', 'delta9-digital-blocks-plugin') },
+	{ key: 'benefits', label: __('The Experience', 'delta9-digital-blocks-plugin') },
+	{ key: 'cannafacts', label: __('Nutritional facts', 'delta9-digital-blocks-plugin') },
+];
 
 export const SingleProductEditor = ({ attributes }) => {
 	const {
 		singleProductBadgeUrl,
 		singleProductBadgeAlt,
 		singleProductBadges,
+		singleProductDescriptionSource,
 	} = attributes;
+
+	const descriptionSource = singleProductDescriptionSource ?? 'description';
 
 	const { postId, postType } = useSelect((select) => {
 		const editor = select('core/editor');
@@ -35,6 +67,7 @@ export const SingleProductEditor = ({ attributes }) => {
 
 	const [remote, setRemote] = useState(null);
 	const [selectedId, setSelectedId] = useState(null);
+	const [tab, setTab] = useState('description');
 	const [packIndex, setPackIndex] = useState(0);
 	const [qty, setQty] = useState(null);
 
@@ -42,14 +75,14 @@ export const SingleProductEditor = ({ attributes }) => {
 		if (postType !== 'product' || !postId) {
 			return;
 		}
-		apiFetch({ path: `/delta9-digital-blocks-plugin/v1/single-product/preview?productId=${postId}` })
+		apiFetch({ path: `/delta9-digital-blocks-plugin/v1/single-product/preview?productId=${postId}&descriptionSource=${descriptionSource}` })
 			.then((response) => {
 				if (response?.success && response?.flavors?.length) {
 					setRemote(response);
 				}
 			})
 			.catch(() => {});
-	}, [postId, postType]);
+	}, [postId, postType, descriptionSource]);
 
 	const flavors = remote?.flavors ?? fixtureFlavors;
 	const activeId = selectedId ?? remote?.activeId ?? flavors[0].id;
@@ -73,8 +106,16 @@ export const SingleProductEditor = ({ attributes }) => {
 		badges = [{ url: singleProductBadgeUrl, alt: singleProductBadgeAlt }];
 	}
 
-	// Mirrors the front end: the panel is the description alone, no heading.
 	const description = flavor.description || '';
+
+	// Mirrors the front-end getter: no heading in the panel, the description
+	// prints whole, and the nutrition tab shows only its table — the
+	// serving-size copy that used to sit above it was dropped. The REST
+	// preview returns the same formatted HTML the front end renders, so the
+	// body is injected as HTML to keep its paragraphs, breaks and lists.
+	const panelBody = tab === 'description'
+		? description
+		: (tab === 'cannafacts' ? '' : (flavor[tab] || ''));
 
 	const selectFlavor = (id) => {
 		setSelectedId(id);
@@ -95,21 +136,34 @@ export const SingleProductEditor = ({ attributes }) => {
 
 				<div className='yb-single-product__hero'>
 
-					<div className='yb-single-product__flavors'>
-						{flavors.map((f) => (
-							<button
-								type='button'
-								key={f.id}
-								className={`yb-single-product__flavorCard ${f.id === activeId ? 'is-active' : ''}`}
-								style={{ '--flavor-bg': f.cardBg || '#ccc', '--flavor-name': f.nameColor || '#117571' }}
-								onClick={() => selectFlavor(f.id)}
-							>
-								<div className='yb-single-product__flavorCard__image'>
-									<img src={f.cardImage || f.image} alt='' />
-								</div>
-								<span className='yb-single-product__flavorCard__label'>{f.cardLabel ?? f.name}</span>
-							</button>
-						))}
+					<div className='yb-single-product__flavors' data-product-group={remote?.group ?? 'beverages'}>
+						{flavors.map((f) => {
+							// Mirrors the PHP render: sold out = struck name,
+							// faded, disabled. No status badges on flavor cards;
+							// only the mood band.
+							const soldOut = f.inStock === false;
+							return (
+								<button
+									type='button'
+									key={f.id}
+									className={`yb-single-product__flavorCard ${f.id === activeId ? 'is-active' : ''} ${soldOut ? 'is-sold-out' : ''}`}
+									style={{ '--flavor-bg': f.cardBg || '#ccc', '--flavor-name': f.nameColor || '#117571' }}
+									disabled={soldOut}
+									aria-disabled={soldOut || undefined}
+									onClick={soldOut ? undefined : () => selectFlavor(f.id)}
+								>
+									<div className='yb-single-product__flavorCard__image'>
+										<img src={f.cardImage || f.image} alt='' />
+									</div>
+									{f.mood &&
+										<span className='yb-single-product__flavorCard__mood' style={{ '--mood-ink': moodInk(f) }}>
+											{f.mood.replace(/(?<=\S)(time)$/i, ' $1')}
+										</span>
+									}
+									<span className='yb-single-product__flavorCard__label'>{f.cardLabel ?? f.name}</span>
+								</button>
+							);
+						})}
 					</div>
 
 					<div className='yb-single-product__heroImage'>
@@ -117,8 +171,24 @@ export const SingleProductEditor = ({ attributes }) => {
 					</div>
 
 					<div className='yb-single-product__panel'>
+						<div className='yb-single-product__tabs'>
+							{TABS.map((t) => (
+								<button
+									type='button'
+									key={t.key}
+									className={t.key === tab ? 'is-active' : ''}
+									onClick={() => setTab(t.key)}
+								>
+									{t.label}
+								</button>
+							))}
+						</div>
+
 						<div className='yb-single-product__panelCard'>
-							<div className='yb-single-product__panelCard__body'>{description}</div>
+							<div
+								className='yb-single-product__panelCard__body'
+								dangerouslySetInnerHTML={{ __html: panelBody }}
+							/>
 						</div>
 					</div>
 
@@ -140,11 +210,13 @@ export const SingleProductEditor = ({ attributes }) => {
 						<div className='yb-single-product__buyCard'>
 							<div className='yb-single-product__buyTop'>
 								<div>
-									<div className='yb-single-product__stars'>
-										<span>
-											{`(${flavor.starsAvg} stars) • ${flavor.reviewCount} reviews`}
-										</span>
-									</div>
+									{flavor.reviewCount > 0 &&
+										<div className='yb-single-product__stars'>
+											<span>
+												{`(${flavor.starsAvg} stars) • ${flavor.reviewCount} reviews`}
+											</span>
+										</div>
+									}
 									<h2>{flavor.name}</h2>
 								</div>
 								<div className='yb-single-product__price'>
