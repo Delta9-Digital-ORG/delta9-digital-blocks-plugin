@@ -306,12 +306,11 @@ final class SingleProductData
 				\get_post_meta($id, '_custom_product_servings_per_container_text_field', true),
 			]))),
 			'ingredients' => (string) \get_post_meta($id, '_custom_product_ingredients_text_field', true),
-			// Claims copy, shown in the Benefits tab. It used to live on the
-			// ingredients key; the two were separated so each name matches
-			// what it holds. Formatted to HTML (same path as the description)
-			// because the Benefits tab is a server-rendered HTML block toggled
-			// by a `hidden` binding, so its paragraphs and line breaks survive.
-			'benefits' => \trim(\wpautop(\esc_html((string) \get_post_meta($id, '_custom_product_benefits_text_field', true)))),
+			// "The Experience" tab: mood, dosages + top benefits, and the
+			// NO HANGOVER / sugar / calories row — the product card's hover
+			// content, from the same product_cat terms. Rendered HTML so the
+			// editor preview injects exactly what the front end prints.
+			'experience' => ExperiencePanel::render($id),
 			'nutritionFacts' => self::nutritionFacts($id),
 			'starsAvg' => (float) $p->get_average_rating(),
 			'reviewCount' => (int) $p->get_review_count(),
