@@ -269,20 +269,41 @@
 
 	&__panelCard {
 		position: relative;
-		padding: 25px;
-		border-radius: 24px;
-		background: rgba(255, 255, 255, 0.23);
-		backdrop-filter: blur(17.4px);
-		-webkit-backdrop-filter: blur(17.4px);
-		border: 1px solid rgba(255, 255, 255, 0.01);
+		padding: 28px;
+		border-radius: 36px;
+		// Milky glass card (Dribbble "Project Share" look) on the solid page
+		// colour: the same milky white wash on every flavor.
+		background: linear-gradient(165deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0.22) 55%, rgba(255, 255, 255, 0.3));
+		backdrop-filter: blur(16px) saturate(140%);
+		-webkit-backdrop-filter: blur(16px) saturate(140%);
+		// Thick translucent rim with a bright hairline on its inside edge,
+		// a faint inner glow, and a soft shadow tinted with the page colour.
+		border: 6px solid rgba(255, 255, 255, 0.35);
+		background-clip: padding-box;
+		box-shadow:
+			inset 0 0 0 1.5px rgba(255, 255, 255, 0.75),
+			// Soft frosted haze diffusing in from every edge — reads as a
+			// heavier blur even with a flat colour behind the card.
+			inset 0 0 16px rgba(255, 255, 255, 0.2),
+			0 0 0 1px rgba(255, 255, 255, 0.25),
+			0 24px 48px -20px color-mix(in srgb, var(--page-bg) 45%, rgba(0, 0, 0, 0.55));
 		min-height: 276px;
 
 		// The panel has no heading — the tab button above names the section,
 		// so the h3 that used to sit here was removed along with its styles.
 
 		&__body {
-			font: 600 14px/1.5 var(--wp--preset--font-family--poppins, "Poppins", sans-serif);
+			// Regular weight for the copy. (The theme only loads Poppins 400
+			// and 700, so the old 600 rendered as full bold.) The Experience
+			// tab's pieces set their own weights, so this only lightens the
+			// Description copy; words bolded in the copy stay bold.
+			font: 400 14px/1.5 var(--wp--preset--font-family--poppins, "Poppins", sans-serif);
 			color: var(--page-contrast);
+
+			strong,
+			b {
+				font-weight: 700;
+			}
 
 			// The body is HTML now (paragraphs, breaks and lists from
 			// wpautop / the WooCommerce short description), so normal
@@ -326,17 +347,204 @@
 		}
 	}
 
-	// The FDA panel's structure lives with the product-nutrition-facts block
-	// (`.yb-nutrition-facts`), which this shares. Only the hero-specific bits
-	// belong here: the flavor colour, and hiding the table off-tab.
-	&__nfTable {
-		color: var(--page-contrast);
+	// "The Experience" tab — the product card's hover content, laid out for
+	// the panel (markup: SingleProduct\ExperiencePanel). Everything is drawn
+	// in the flavor colour (--page-contrast) so it retints per flavor like
+	// the rest of the hero. Three stacked zones: mood, cana facts, stats.
+	&__panelCard__body--experience[hidden] {
+		display: none;
+	}
 
-		// `hidden` is toggled by the tab binding. Tables carry
-		// `display: table` from the UA sheet, which outranks the attribute's
-		// `display: none`, so it has to be restated.
-		&[hidden] {
-			display: none;
+	&__experience {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 24px;
+		color: var(--page-contrast);
+		text-align: center;
+
+		ul {
+			list-style: none;
+			margin: 0;
+			padding: 0;
+		}
+
+		// Mood — thick rounded box, sized to the word and centered.
+		&__mood {
+			display: flex;
+			justify-content: center;
+
+			span {
+				display: inline-block;
+				padding: 6px 22px 4px;
+				border: 4px solid currentColor;
+				border-radius: 14px;
+				font: 400 34px/1.1 var(--wp--preset--font-family--ddc-hardware, "DDC Hardware", sans-serif);
+				letter-spacing: 3px;
+				text-transform: uppercase;
+				white-space: nowrap;
+			}
+		}
+
+		// Benefit pills, then the stacked cana-facts dosages.
+		&__facts {
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			gap: 20px;
+			width: 100%;
+		}
+
+		&__dosages {
+			display: flex;
+			flex-wrap: wrap;
+			justify-content: center;
+			gap: 4px 32px;
+
+			li {
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				font: 400 32px/0.95 var(--wp--preset--font-family--ddc-hardware, "DDC Hardware", sans-serif);
+				letter-spacing: 1px;
+				text-transform: uppercase;
+			}
+		}
+
+		// Pills come from the product-ingredients block template (same
+		// selection as the card hover); only their look is restated here.
+		// Two pills per row: a 2-column grid, each column as wide as its
+		// widest pill, pills stretched to the column so the rows line up.
+		// An odd last pill spans both columns and sits centered.
+		&__benefits {
+			display: grid;
+			// minmax(0, …) lets the columns shrink on narrow screens, where a
+			// long pill ("Supports Mental Clarity") then wraps to two lines
+			// instead of running past the card.
+			grid-template-columns: repeat(2, minmax(0, max-content));
+			justify-content: center;
+			gap: 10px 12px;
+			width: 100%;
+
+			// Same-height pills per row: the block's reverse-order rule
+			// centers the pill vertically, which leaves a short pill beside a
+			// wrapped one; stretch it to the row instead.
+			.product-ingredients-container {
+				display: flex;
+				align-items: stretch;
+				min-width: 0;
+
+				> span {
+					flex: 1;
+					min-width: 0;
+					justify-content: center;
+					align-items: center;
+					text-align: center;
+				}
+
+				&:last-child:nth-child(odd) {
+					grid-column: 1 / -1;
+					justify-self: center;
+				}
+			}
+
+			// Doubled class: the block's own `.product-ingredients-format-border
+			// … span` rule (1px border, 6px padding) would otherwise win.
+			.product-ingredients-container .product-ingredients-name {
+				padding: 8px 18px;
+				border: 2px solid currentColor;
+				border-radius: 999px;
+				color: inherit;
+				font: 700 16px/1.2 var(--wp--preset--font-family--poppins, "Poppins", sans-serif);
+			}
+		}
+
+		// Stats — NO HANGOVER / 0g SUGAR / 0 CALORIES: big Poppins figure,
+		// small unit beside it, tracked label underneath.
+		&__stats {
+			display: flex;
+			flex-wrap: wrap;
+			justify-content: center;
+			gap: 8px 28px;
+			width: 100%;
+			padding-top: 4px;
+		}
+
+		&__stat {
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			font-family: var(--wp--preset--font-family--poppins, "Poppins", sans-serif);
+			font-weight: 700;
+			text-transform: uppercase;
+		}
+
+		&__statValue {
+			display: flex;
+			align-items: flex-end;
+			font-size: 60px;
+			line-height: 0.8;
+
+			small {
+				margin-left: 2px;
+				font-size: 18px;
+				line-height: 1;
+			}
+		}
+
+		&__statLabel {
+			margin-top: 6px;
+			font-size: 18px;
+			line-height: 1;
+			letter-spacing: 1px;
+		}
+
+		@media (max-width: 480px) {
+			gap: 20px;
+
+			&__mood span {
+				font-size: 26px;
+				padding-inline: 16px;
+			}
+
+			&__dosages li {
+				font-size: 26px;
+			}
+
+			// One pill per row on phones, all as wide as the widest.
+			&__benefits {
+				grid-template-columns: minmax(0, max-content);
+			}
+
+			&__benefits .product-ingredients-container .product-ingredients-name {
+				font-size: 14px;
+				padding: 6px 14px;
+			}
+
+			// Keep the three stats on one row: a gummy's "2.5g / 10g" is
+			// wider than a drink's "0g / 0g" and wrapped CALORIES to a second
+			// line at 375px.
+			&__stats {
+				flex-wrap: nowrap;
+				gap: 8px 12px;
+			}
+
+			&__stat {
+				min-width: 0;
+			}
+
+			&__statValue {
+				font-size: 38px;
+
+				small {
+					font-size: 13px;
+				}
+			}
+
+			&__statLabel {
+				font-size: 12px;
+				letter-spacing: 0.5px;
+			}
 		}
 	}
 

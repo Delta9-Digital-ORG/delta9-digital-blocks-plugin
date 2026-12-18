@@ -42,9 +42,8 @@ const moodInk = (f) => {
 };
 
 const TABS = [
+	{ key: 'experience', label: __('The Experience', 'delta9-digital-blocks-plugin') },
 	{ key: 'description', label: __('Description', 'delta9-digital-blocks-plugin') },
-	{ key: 'benefits', label: __('The Experience', 'delta9-digital-blocks-plugin') },
-	{ key: 'cannafacts', label: __('Nutritional facts', 'delta9-digital-blocks-plugin') },
 ];
 
 export const SingleProductEditor = ({ attributes }) => {
@@ -67,7 +66,7 @@ export const SingleProductEditor = ({ attributes }) => {
 
 	const [remote, setRemote] = useState(null);
 	const [selectedId, setSelectedId] = useState(null);
-	const [tab, setTab] = useState('description');
+	const [tab, setTab] = useState('experience');
 	const [packIndex, setPackIndex] = useState(0);
 	const [qty, setQty] = useState(null);
 
@@ -108,14 +107,13 @@ export const SingleProductEditor = ({ attributes }) => {
 
 	const description = flavor.description || '';
 
-	// Mirrors the front-end getter: no heading in the panel, the description
-	// prints whole, and the nutrition tab shows only its table — the
-	// serving-size copy that used to sit above it was dropped. The REST
-	// preview returns the same formatted HTML the front end renders, so the
-	// body is injected as HTML to keep its paragraphs, breaks and lists.
+	// Mirrors the front end: no heading in the panel; Description prints the
+	// copy whole, The Experience prints the server-rendered mood / dosages /
+	// benefits / stats markup (ExperiencePanel). The REST preview returns the
+	// same HTML the front end renders, so both are injected as HTML.
 	const panelBody = tab === 'description'
 		? description
-		: (tab === 'cannafacts' ? '' : (flavor[tab] || ''));
+		: (flavor.experience || '');
 
 	const selectFlavor = (id) => {
 		setSelectedId(id);
@@ -186,7 +184,7 @@ export const SingleProductEditor = ({ attributes }) => {
 
 						<div className='yb-single-product__panelCard'>
 							<div
-								className='yb-single-product__panelCard__body'
+								className={`yb-single-product__panelCard__body${tab === 'experience' ? ' yb-single-product__panelCard__body--experience' : ''}`}
 								dangerouslySetInnerHTML={{ __html: panelBody }}
 							/>
 						</div>
