@@ -96,18 +96,18 @@ final class ExperiencePanel
 		}
 
 		// The stat row always leads with NO HANGOVER; sugar and calories join
-		// it when the product carries those terms. Both get the small "G"
-		// unit, matching the homepage stat row.
+		// it when the product carries those terms. No unit after the numbers:
+		// the label says what they are, and calories have no gram unit.
 		$stats = [
 			self::stat(\__('No', 'delta9-digital-blocks-plugin'), '', \__('Hangover', 'delta9-digital-blocks-plugin')),
 		];
 
 		if ('' !== $sugar) {
-			$stats[] = self::stat($sugar, 'g', \__('Sugar', 'delta9-digital-blocks-plugin'));
+			$stats[] = self::stat($sugar, '', \__('Sugar', 'delta9-digital-blocks-plugin'));
 		}
 
 		if ('' !== $calories) {
-			$stats[] = self::stat($calories, 'g', \__('Calories', 'delta9-digital-blocks-plugin'));
+			$stats[] = self::stat($calories, '', \__('Calories', 'delta9-digital-blocks-plugin'));
 		}
 
 		// Without any product data the tab would be a lone NO HANGOVER, which
