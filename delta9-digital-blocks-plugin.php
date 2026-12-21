@@ -73,3 +73,13 @@ if (class_exists(Main::class)) {
 if (class_exists(Cli::class)) {
 	(new Cli())->load('boilerplate');
 }
+/**
+ * Admin guides: register guides/ with the Delta9 Admin Guides plugin. Harmless when it is not active.
+ */
+\add_filter(
+	'd9_guide_pack_dirs',
+	static function (array $dirs): array {
+		$dirs[] = __DIR__ . \DIRECTORY_SEPARATOR . 'guides';
+		return $dirs;
+	}
+);
