@@ -7,10 +7,23 @@ on:
       - '.github/**'
       - '*.md'
   workflow_dispatch:
+    inputs:
+      ggt_dry_run:
+        description: 'ggt-staging only: show what would change on GGT staging, change nothing'
+        type: boolean
+        default: true
 
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-${{ github.ref_name }}
+      cancel-in-progress: false
+    env:
+      GGT_DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.ggt_dry_run && 'true' || 'false' }}
+      GGT_SSH_HOST: ${{ vars.GGT_STAGING_SSH_HOST }}
+      GGT_SSH_USER: ${{ vars.GGT_STAGING_SSH_USER }}
+      GGT_PLUGIN_PATH: ${{ vars.GGT_STAGING_PLUGIN_PATH }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -75,27 +88,74 @@ jobs:
           FLAGS: "-azvr --inplace --exclude-from=.deployignore"
           CACHE_CLEAR: true
 
-      # Going Green Transport (goinggreentstg). ggt-staging carries the GGT integration branch
-      # until the GGT PRs merge; GGT production runs from main once vars.WPE_GGT_PROD_ENV is set.
-      - name: Deploy to GGT Staging
+      # Going Green Transport staging (https://staging.goinggreentransport.com, GoDaddy cPanel).
+      # ggt-staging = what GGT staging runs (ggt/integration + chat widget + carousel infinite scroll).
+      # The key is locked on the server to `~/bin/ggt-deploy-gate blocks`: rsync into this plugin's
+      # folder plus check / backup (last 5 in ~/ggt-backups/staging/blocks/) / post. No shell.
+      # GGT production is not deployed from here: the redesign replaces it at launch.
+      - name: GGT staging - check settings and connect
         if: github.ref == 'refs/heads/ggt-staging'
-        uses: wpengine/github-action-wpe-site-deploy@v3
-        with:
-          WPE_SSHG_KEY_PRIVATE: ${{ secrets.WPE_DEPLOY }}
-          WPE_ENV: ${{ vars.WPE_GGT_STAGING_ENV }}
-          SRC_PATH: "."
-          REMOTE_PATH: "wp-content/plugins/delta9-digital-blocks-plugin/"
-          FLAGS: "-azvr --inplace --exclude-from=.deployignore"
-          CACHE_CLEAR: true
+        env:
+          SSH_KEY: ${{ secrets.GGT_STAGING_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.GGT_STAGING_SSH_KNOWN_HOSTS }}
+        run: |
+          missing=()
+          for v in SSH_KEY KNOWN_HOSTS GGT_SSH_HOST GGT_SSH_USER GGT_PLUGIN_PATH; do [[ -n ${!v} ]] || missing+=("$v"); done
+          if (( ${#missing[@]} )); then echo "::error title=GGT deploy settings missing::${missing[*]}"; exit 1; fi
+          [[ $GGT_PLUGIN_PATH =~ ^/home/[a-z0-9_]+/public_html/staging\.goinggreentransport\.com/wp-content/plugins/delta9-digital-blocks-plugin$ ]] \
+            || { echo "::error title=Bad GGT_STAGING_PLUGIN_PATH::$GGT_PLUGIN_PATH"; exit 1; }
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ggt && chmod 600 ~/.ssh/id_ggt
+          printf '%s\n' "$KNOWN_HOSTS" >> ~/.ssh/known_hosts
+          printf 'Host ggt\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/id_ggt\n  IdentitiesOnly yes\n  StrictHostKeyChecking yes\n  ConnectTimeout 20\n  ServerAliveInterval 30\n' \
+            "$GGT_SSH_HOST" "$GGT_SSH_USER" >> ~/.ssh/config
+          # GoDaddy sometimes drops a new SSH connection from a runner: retry on connection errors only.
+          cat > "$RUNNER_TEMP/retry" <<'EOF'
+          #!/bin/bash
+          for i in 1 2 3 4; do
+            "$@" && exit 0
+            rc=$?
+            [[ $rc == 255 || $rc == 12 || $rc == 30 || $rc == 35 ]] || exit $rc
+            echo "::warning::connection failed (exit $rc), attempt $i of 4"
+            sleep $((i * 15))
+          done
+          exit 1
+          EOF
+          chmod +x "$RUNNER_TEMP/retry"
+          "$RUNNER_TEMP/retry" ssh ggt check
 
-      - name: Deploy to GGT Production
-        if: github.ref == 'refs/heads/main' && vars.WPE_GGT_PROD_ENV != ''
-        uses: wpengine/github-action-wpe-site-deploy@v3
-        with:
-          WPE_SSHG_KEY_PRIVATE: ${{ secrets.WPE_DEPLOY }}
-          WPE_ENV: ${{ vars.WPE_GGT_PROD_ENV }}
-          SRC_PATH: "."
-          REMOTE_PATH: "wp-content/plugins/delta9-digital-blocks-plugin/"
-          FLAGS: "-azvr --inplace --exclude-from=.deployignore"
-          PHP_LINT: false
-          CACHE_CLEAR: true
+      - name: GGT staging - back up the plugin on the server
+        if: github.ref == 'refs/heads/ggt-staging' && env.GGT_DRY_RUN != 'true'
+        run: '"$RUNNER_TEMP/retry" ssh ggt backup "${GITHUB_SHA::12}"'
+
+      - name: GGT staging - rsync
+        if: github.ref == 'refs/heads/ggt-staging'
+        run: |
+          flags=(-rlptz --checksum --chmod=D755,F644 --delete --itemize-changes --exclude-from=.deployignore --exclude=.git --exclude=node_modules)
+          [[ $GGT_DRY_RUN == true ]] && flags+=(--dry-run)
+          log="$RUNNER_TEMP/rsync.log"
+          "$RUNNER_TEMP/retry" rsync "${flags[@]}" ./ "ggt:$GGT_PLUGIN_PATH/" > "$log"
+          echo "Plugin files (vendor/ and public/ counted below):"
+          grep -v '^\.' "$log" | grep -vE ' (vendor|public)/' || true
+          echo "vendor/: $(grep -v '^\.' "$log" | grep -c ' vendor/' || true) changed or deleted; public/: $(grep -v '^\.' "$log" | grep -c ' public/' || true) changed or deleted"
+          label=deploy; [[ $GGT_DRY_RUN == true ]] && label="dry run"
+          {
+            echo "### GGT staging $label"
+            echo "- Commit: \`${GITHUB_SHA::12}\`"
+            echo "- Changed or new files: $(grep -c '^<f' "$log" || true)"
+            echo "- Deleted: $(grep -c '^\*deleting' "$log" || true)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: GGT staging - post-deploy and smoke test
+        if: github.ref == 'refs/heads/ggt-staging' && env.GGT_DRY_RUN != 'true'
+        run: |
+          "$RUNNER_TEMP/retry" ssh ggt post "${GITHUB_SHA::12}"
+          css=$(python3 -c "import json;print(json.load(open('public/manifest.json'))['applicationBlocksFrontend.css'].split('/')[-1])")
+          for path in / /get-a-quote/ /locations/; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "https://staging.goinggreentransport.com$path?ci=${GITHUB_SHA::7}")
+            echo "$code $path"
+            [[ $code == 200 ]] || { echo "::error title=Smoke test::$path returned $code"; exit 1; }
+          done
+          curl -s "https://staging.goinggreentransport.com/?ci=${GITHUB_SHA::7}" | grep -q "$css" \
+            || { echo "::error title=Smoke test::homepage does not load $css"; exit 1; }
+          echo "Homepage loads $css" >> "$GITHUB_STEP_SUMMARY"
