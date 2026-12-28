@@ -105,7 +105,7 @@
 	// flow, so the carousel renders at a different height and collapses when JS
 	// runs — shoving everything below it upward. Force the un-initialized state
 	// to render exactly like the first active slide so init changes nothing.
-	&.js-carousel:not(.swiper-initialized)[data-show-items='1'] > .swiper-wrapper {
+	&.js-carousel:not(.swiper-initialized, .block-carousel--marquee)[data-show-items='1'] > .swiper-wrapper {
 		display: block;
 
 		> .block-carousel-item {
@@ -118,7 +118,7 @@
 	}
 
 	// Multi-slide carousels: lay the first slides out at their final width until Swiper boots.
-	&.js-carousel:not(.swiper-initialized):not([data-show-items='1']) > .swiper-wrapper {
+	&.js-carousel:not(.swiper-initialized, .block-carousel--marquee, [data-show-items='1']) > .swiper-wrapper {
 		display: flex;
 		gap: var(--carousel-space-between, 0);
 		overflow: hidden;
@@ -199,5 +199,42 @@
 		&--next {
 			right: 1rem;
 		}
+	}
+}
+
+// Infinite scroll: a flex strip of slides at their final width from the first paint; JS adds
+// copies after the originals and moves the strip with a transform. Below the tablet breakpoint the
+// "Slides on mobile" count applies, as in the Swiper mode.
+.block-carousel--marquee {
+	> .swiper-wrapper {
+		display: flex;
+		gap: var(--carousel-space-between, 0);
+		overflow: visible;
+		transition: none;
+		touch-action: pan-y;
+		user-select: none;
+		will-change: transform;
+
+		> .block-carousel-item {
+			flex: 0 0 calc((100% - (var(--carousel-mobile-items, 1) - 1) * var(--carousel-space-between, 0px)) / var(--carousel-mobile-items, 1));
+			min-width: 0;
+
+			// Same switch point as the Swiper mode (breakpoints.tablet). The build drops range syntax.
+			@media (min-width: 960px) { // stylelint-disable-line media-feature-range-notation
+				flex-basis: calc((100% - (var(--carousel-show-items, 1) - 1) * var(--carousel-space-between, 0px)) / var(--carousel-show-items, 1));
+			}
+		}
+	}
+
+	&[data-show-items='-1'] > .swiper-wrapper > .block-carousel-item {
+		flex-basis: auto;
+	}
+
+	&.is-marquee-ready > .swiper-wrapper {
+		cursor: grab;
+	}
+
+	&.is-dragging > .swiper-wrapper {
+		cursor: grabbing;
 	}
 }

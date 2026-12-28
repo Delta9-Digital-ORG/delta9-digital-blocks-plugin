@@ -16,6 +16,8 @@ export const CarouselOptions = ({ attributes, setAttributes }) => {
 	const carouselMobileItems = checkAttr('carouselMobileItems', attributes, manifest);
 	const carouselAutoplayDelay = checkAttr('carouselAutoplayDelay', attributes, manifest);
 	const carouselFill = checkAttr('carouselFill', attributes, manifest);
+	const carouselInfiniteScroll = checkAttr('carouselInfiniteScroll', attributes, manifest);
+	const carouselInfiniteScrollSpeed = checkAttr('carouselInfiniteScrollSpeed', attributes, manifest);
 
 	return (
 		<PanelBody title={__('Carousel', 'delta9-digital-blocks-plugin')}>
@@ -41,37 +43,73 @@ export const CarouselOptions = ({ attributes, setAttributes }) => {
 				</div>
 			</Control>
 			
-			<Section icon={icons.options} label={__('Effect', 'delta9-digital-blocks-plugin')} additionalClasses='es-h-spaced'>
-				<Select
-					value={carouselEffect}
-					options={getOption('carouselEffect', attributes, manifest)}
-					onChange={(value) => setAttributes({ [getAttrKey('carouselEffect', attributes, manifest)]: value })}
-					label={__('Carousel Effect', 'international-student-theme')}
-					additionalClasses={classnames('es-flex-grow-1', 'es-max-w-52')}
-					noBottomSpacing
-					simpleValue
-					noSearch
-				/>
-			</Section>
+			<AnimatedContentVisibility showIf={!carouselInfiniteScroll}>
+				<Section icon={icons.options} label={__('Effect', 'delta9-digital-blocks-plugin')} additionalClasses='es-h-spaced'>
+					<Select
+						value={carouselEffect}
+						options={getOption('carouselEffect', attributes, manifest)}
+						onChange={(value) => setAttributes({ [getAttrKey('carouselEffect', attributes, manifest)]: value })}
+						label={__('Carousel Effect', 'international-student-theme')}
+						additionalClasses={classnames('es-flex-grow-1', 'es-max-w-52')}
+						noBottomSpacing
+						simpleValue
+						noSearch
+					/>
+				</Section>
+			</AnimatedContentVisibility>
 
-			<Section icon={icons.options} label={__('Behavior & controls', 'delta9-digital-blocks-plugin')} additionalClasses='es-h-spaced' noBottomSpacing>
+			<Section icon={icons.options} label={__('Infinite scroll', 'delta9-digital-blocks-plugin')} noBottomSpacing={!carouselInfiniteScroll}>
 				<IconToggle
 					icon={icons.loopMode}
-					label={__('Loop', 'delta9-digital-blocks-plugin')}
-					checked={carouselIsLoop}
-					onChange={(value) => setAttributes({ [getAttrKey('carouselIsLoop', attributes, manifest)]: value })}
-					type='tileButton'
+					label={__('Infinite scroll', 'delta9-digital-blocks-plugin')}
+					help={__(
+						'Endless sideways drift. Pauses on hover and focus; arrows step one slide; no motion if reduced. Replaces Loop, Autoplay, Effect, Dots.',
+						'delta9-digital-blocks-plugin',
+					)}
+					checked={carouselInfiniteScroll}
+					onChange={(value) => setAttributes({ [getAttrKey('carouselInfiniteScroll', attributes, manifest)]: value })}
+					noBottomSpacing={!carouselInfiniteScroll}
 				/>
-				<IconToggle
-					icon={icons.pagination}
-					label={__('Autoplay', 'delta9-digital-blocks-plugin')}
-					checked={carouselIsAutoplay}
-					onChange={(value) => setAttributes({ [getAttrKey('carouselIsAutoplay', attributes, manifest)]: value })}
-					type='tileButton'
-				/>
+
+				<AnimatedContentVisibility showIf={carouselInfiniteScroll}>
+					<Control
+						icon={icons.speed}
+						label={__('Seconds per slide', 'delta9-digital-blocks-plugin')}
+						help={__('Higher is slower.', 'delta9-digital-blocks-plugin')}
+						inlineLabel
+						noBottomSpacing
+					>
+						<NumberPicker
+							{...getOption('carouselInfiniteScrollSpeed', attributes, manifest)}
+							value={carouselInfiniteScrollSpeed}
+							onChange={(value) => setAttributes({ [getAttrKey('carouselInfiniteScrollSpeed', attributes, manifest)]: value })}
+							noBottomSpacing
+							fixedWidth={2}
+						/>
+					</Control>
+				</AnimatedContentVisibility>
 			</Section>
 
-			<AnimatedContentVisibility showIf={carouselIsAutoplay}>
+			<AnimatedContentVisibility showIf={!carouselInfiniteScroll}>
+				<Section icon={icons.options} label={__('Behavior & controls', 'delta9-digital-blocks-plugin')} additionalClasses='es-h-spaced' noBottomSpacing>
+					<IconToggle
+						icon={icons.loopMode}
+						label={__('Loop', 'delta9-digital-blocks-plugin')}
+						checked={carouselIsLoop}
+						onChange={(value) => setAttributes({ [getAttrKey('carouselIsLoop', attributes, manifest)]: value })}
+						type='tileButton'
+					/>
+					<IconToggle
+						icon={icons.pagination}
+						label={__('Autoplay', 'delta9-digital-blocks-plugin')}
+						checked={carouselIsAutoplay}
+						onChange={(value) => setAttributes({ [getAttrKey('carouselIsAutoplay', attributes, manifest)]: value })}
+						type='tileButton'
+					/>
+				</Section>
+			</AnimatedContentVisibility>
+
+			<AnimatedContentVisibility showIf={carouselIsAutoplay && !carouselInfiniteScroll}>
 				<Control icon={icons.clock} label={__('Autoplay delay (ms)', 'delta9-digital-blocks-plugin')} inlineLabel>
 					<NumberPicker
 						{...getOption('carouselAutoplayDelay', attributes, manifest)}
@@ -91,12 +129,14 @@ export const CarouselOptions = ({ attributes, setAttributes }) => {
 					checked={carouselFill}
 					onChange={(value) => setAttributes({ [getAttrKey('carouselFill', attributes, manifest)]: value })}
 				/>
-				<IconToggle
-					icon={icons.horizontalAlignCenter}
-					label={__('Center the active slide', 'delta9-digital-blocks-plugin')}
-					checked={carouselCenteredSlides}
-					onChange={(value) => setAttributes({ [getAttrKey('carouselCenteredSlides', attributes, manifest)]: value })}
-				/>
+				{!carouselInfiniteScroll &&
+					<IconToggle
+						icon={icons.horizontalAlignCenter}
+						label={__('Center the active slide', 'delta9-digital-blocks-plugin')}
+						checked={carouselCenteredSlides}
+						onChange={(value) => setAttributes({ [getAttrKey('carouselCenteredSlides', attributes, manifest)]: value })}
+					/>
+				}
 				<Control icon={icons.containerSpacingH} label={__('Space between slides (px)', 'delta9-digital-blocks-plugin')} inlineLabel>
 					<NumberPicker
 						{...getOption('carouselSpaceBetween', attributes, manifest)}
@@ -126,13 +166,15 @@ export const CarouselOptions = ({ attributes, setAttributes }) => {
 					type='tileButton'
 				/>
 
-				<IconToggle
-					icon={icons.pagination}
-					label={__('Pagination', 'delta9-digital-blocks-plugin')}
-					checked={carouselShowPagination}
-					onChange={(value) => setAttributes({ [getAttrKey('carouselShowPagination', attributes, manifest)]: value })}
-					type='tileButton'
-				/>
+				{!carouselInfiniteScroll &&
+					<IconToggle
+						icon={icons.pagination}
+						label={__('Pagination', 'delta9-digital-blocks-plugin')}
+						checked={carouselShowPagination}
+						onChange={(value) => setAttributes({ [getAttrKey('carouselShowPagination', attributes, manifest)]: value })}
+						type='tileButton'
+					/>
+				}
 			</Section>
 		</PanelBody>
 	);

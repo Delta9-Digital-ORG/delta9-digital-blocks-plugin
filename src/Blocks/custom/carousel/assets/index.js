@@ -13,17 +13,29 @@ domReady(async () => {
 
 	const eventName = new CustomEvent('carouselInit');
 
-	const { CarouselSlider } = await import('./carousel-slider');
+	const isMarquee = (element) => element.dataset.carouselMarquee === 'true';
+	const marquees = [...elements].filter(isMarquee);
+	const sliders = [...elements].filter((element) => !isMarquee(element));
 
-	[...elements].forEach((element) => {
-		const carouselSlider = new CarouselSlider({
-			element,
-			blockClass: `block-${blockName}`,
-			nextElement: `${selector}-next-arrow`,
-			prevElement: `${selector}-prev-arrow`,
-			paginationElement: `${selector}-pagination`,
-			eventName,
-		});
-		carouselSlider.init();
+	const options = (element) => ({
+		element,
+		blockClass: `block-${blockName}`,
+		nextElement: `${selector}-next-arrow`,
+		prevElement: `${selector}-prev-arrow`,
+		paginationElement: `${selector}-pagination`,
+		eventName,
 	});
+
+	// Infinite scroll carousels don't use Swiper, so pages with only those skip loading it.
+	if (marquees.length) {
+		const { CarouselMarquee } = await import('./carousel-marquee');
+
+		marquees.forEach((element) => new CarouselMarquee(options(element)).init());
+	}
+
+	if (sliders.length) {
+		const { CarouselSlider } = await import('./carousel-slider');
+
+		sliders.forEach((element) => new CarouselSlider(options(element)).init());
+	}
 });

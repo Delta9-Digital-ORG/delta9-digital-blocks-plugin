@@ -24,6 +24,13 @@ $carouselSpaceBetween = Helpers::checkAttr('carouselSpaceBetween', $attributes, 
 $carouselMobileItems = Helpers::checkAttr('carouselMobileItems', $attributes, $manifest);
 $carouselAutoplayDelay = Helpers::checkAttr('carouselAutoplayDelay', $attributes, $manifest);
 $carouselFill = Helpers::checkAttr('carouselFill', $attributes, $manifest);
+$carouselInfiniteScroll = (bool) Helpers::checkAttr('carouselInfiniteScroll', $attributes, $manifest);
+$carouselInfiniteScrollSpeed = (float) Helpers::checkAttr('carouselInfiniteScrollSpeed', $attributes, $manifest);
+
+// Infinite scroll drifts continuously instead of paging, so the dots have nothing to show.
+if ($carouselInfiniteScroll) {
+	$carouselShowPagination = false;
+}
 
 $wrapperClass = Helpers::classnames([
 	'block-carousel-wrapper',
@@ -35,6 +42,7 @@ $carouselClass = Helpers::classnames([
 	$blockClass,
 	$blockJsClass,
 	'swiper',
+	$carouselInfiniteScroll ? "{$blockClass}--marquee" : '',
 ]);
 
 $prevButtonClass = Helpers::classnames([
@@ -71,7 +79,11 @@ $paginationClass = Helpers::classnames([
 		data-swiper-centered="<?php echo esc_attr($carouselCenteredSlides ? 'true' : 'false'); ?>"
 		data-swiper-space-between="<?php echo esc_attr((string) $carouselSpaceBetween); ?>"
 		data-mobile-items="<?php echo esc_attr((string) $carouselMobileItems); ?>"
-		style="--carousel-show-items: <?php echo esc_attr((string) max(1, (float) $carouselShowItems)); ?>; --carousel-space-between: <?php echo esc_attr((string) $carouselSpaceBetween); ?>px;"
+		<?php if ($carouselInfiniteScroll) { ?>
+			data-carousel-marquee="true"
+			data-marquee-speed="<?php echo esc_attr((string) max(1, $carouselInfiniteScrollSpeed)); ?>"
+		<?php } ?>
+		style="--carousel-show-items: <?php echo esc_attr((string) max(1, (float) $carouselShowItems)); ?>; --carousel-mobile-items: <?php echo esc_attr((string) ((float) $carouselMobileItems > 0 ? (float) $carouselMobileItems : max(1, (float) $carouselShowItems))); ?>; --carousel-space-between: <?php echo esc_attr((string) $carouselSpaceBetween); ?>px;"
 	>
 		<div class="swiper-wrapper swiper-effect_<?php echo esc_attr($carouselEffect ?: 'default'); ?>">
 			<?php echo $renderContent; // phpcs:ignore Eightshift.Security.ComponentsEscape.OutputNotEscaped ?>

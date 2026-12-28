@@ -97,6 +97,14 @@
 		"carouselFill": {
 			"type": "boolean",
 			"default": false
+		},
+		"carouselInfiniteScroll": {
+			"type": "boolean",
+			"default": false
+		},
+		"carouselInfiniteScrollSpeed": {
+			"type": "number",
+			"default": 6
 		}
 	},
 	"options": {
@@ -141,6 +149,11 @@
 			"min": 1000,
 			"max": 15000,
 			"step": 500
+		},
+		"carouselInfiniteScrollSpeed": {
+			"min": 2,
+			"max": 30,
+			"step": 1
 		}
 	},
 	"resources": {
